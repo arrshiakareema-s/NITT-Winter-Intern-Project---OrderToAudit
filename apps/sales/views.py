@@ -5,12 +5,15 @@ invoices, dispatch, payments, credit notes.
 
 import decimal
 import json
+import urllib.parse
 import uuid
 from decimal import Decimal
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
+from django.core import signing
+from django.http import (HttpResponse, HttpResponseForbidden, HttpResponseGone,
+                         Http404, JsonResponse)
 from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse
 from django.utils import timezone
@@ -250,17 +253,61 @@ def invoice_pdf(request, pk):
         return redirect('sales:invoice_list')
 
 
+INVOICE_SHARE_MAX_AGE = 7 * 24 * 3600  # public share links expire after 7 days
+
+
 @role_required(Role.ADMIN, Role.OWNER)
 def invoice_detail(request, pk):
     invoice = get_object_or_404(Invoice, pk=pk)
-    share_url = request.build_absolute_uri(reverse('sales:invoice_pdf', args=[invoice.id]))
-    whatsapp_text = f"Invoice {invoice.number} - {invoice.customer.name}: {share_url}"
-    whatsapp_url = f"https://wa.me/?text={whatsapp_text}"
+    token = signing.dumps({'invoice': invoice.id}, salt='invoice-share')
+    share_url = request.build_absolute_uri(
+        reverse('sales:invoice_public_pdf', args=[token])
+    )
+    
+    phone = (invoice.customer.phone or '').strip()
+    digits = ''.join(ch for ch in phone if ch.isdigit())
+    if len(digits) == 10:
+        digits = '91' + digits
+    text = f"Invoice {invoice.number} — {invoice.customer.name}: {share_url}"
+    if digits:
+        whatsapp_url = f"https://wa.me/{digits}?text={urllib.parse.quote(text)}"
+    else:
+        whatsapp_url = f"https://wa.me/?text={urllib.parse.quote(text)}"
+    
+    subject = urllib.parse.quote(f"Invoice {invoice.number}")
+    body = urllib.parse.quote(f"Dear {invoice.customer.name},\n\nPlease find your invoice: {share_url}\n")
+    mailto_url = f"mailto:{invoice.customer.email or ''}?subject={subject}&body={body}"
+    
     return render(request, 'sales/invoice_detail.html', {
         'invoice': invoice,
         'share_url': share_url,
         'whatsapp_url': whatsapp_url,
+        'mailto_url': mailto_url,
     })
+
+
+def invoice_public_pdf(request, token):
+    """
+    Public invoice PDF via signed, expiring token. No login required.
+    Bad signature -> 404; expired -> 410. Exposes only that invoice.
+    """
+    try:
+        payload = signing.loads(token, salt='invoice-share', max_age=INVOICE_SHARE_MAX_AGE)
+        invoice = Invoice.objects.select_related('customer').get(pk=payload['invoice'])
+    except signing.SignatureExpired:
+        return HttpResponseGone('This share link has expired.')
+    except (signing.BadSignature, KeyError, Invoice.DoesNotExist):
+        raise Http404('Invalid share link')
+    
+    from apps.sales.pdf import generate_invoice_pdf
+    try:
+        pdf_bytes = generate_invoice_pdf(invoice)
+    except Exception:
+        raise Http404('Invoice PDF unavailable')
+    
+    response = HttpResponse(pdf_bytes, content_type='application/pdf')
+    response['Content-Disposition'] = f'inline; filename="{invoice.number}.pdf"'
+    return response
 
 
 @role_required(Role.ADMIN, Role.OWNER)
@@ -335,6 +382,7 @@ def customer_ledger(request):
         data.append({
             'customer': customer,
             'outstanding': outstanding,
+            'credit': sales_services.get_customer_credit(customer),
             'ageing': ageing,
             'ageing_safe': {
                 'd0_30': ageing['0-30'],
@@ -345,6 +393,15 @@ def customer_ledger(request):
             'invoices': customer.invoices.filter(status=Invoice.Status.POSTED).order_by('date'),
         })
     return render(request, 'sales/customer_ledger.html', {'data': data})
+
+
+@role_required(Role.ADMIN, Role.OWNER)
+@require_POST
+def apply_credit_view(request, pk):
+    customer = get_object_or_404(Customer, pk=pk)
+    applied = sales_services.apply_credit(customer, request.user)
+    messages.success(request, f'₹{applied} credit applied to open invoices for {customer.name}.')
+    return redirect('sales:customer_ledger')
 
 
 @role_required(Role.ADMIN, Role.OWNER)

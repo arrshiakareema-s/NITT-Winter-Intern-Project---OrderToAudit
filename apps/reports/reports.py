@@ -285,13 +285,15 @@ def collections_report(from_date=None, to_date=None):
 
 def outstanding_report():
     from apps.masters.models import Customer
-    from apps.sales.services import get_customer_outstanding, get_customer_ageing
+    from apps.sales.services import (get_customer_outstanding, get_customer_ageing,
+                                     get_customer_credit)
     
-    headers = ['Customer', 'Type', 'Outstanding', '0-30', '31-60', '61-90', '90+']
+    headers = ['Customer', 'Type', 'Outstanding', 'Credit', '0-30', '31-60', '61-90', '90+']
     rows = []
     for customer in Customer.objects.filter(is_active=True):
         ageing = get_customer_ageing(customer)
         rows.append([customer.name, customer.get_type_display(), get_customer_outstanding(customer),
+                     get_customer_credit(customer),
                      ageing['0-30'], ageing['31-60'], ageing['61-90'], ageing['90+']])
     rows.sort(key=lambda r: -r[2])
     return headers, rows

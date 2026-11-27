@@ -415,12 +415,21 @@ def cancel_invoice_with_credit_note(invoice: Invoice, user, reason: str,
     invoice.status = Invoice.Status.CANCELLED
     invoice.save(update_fields=['status'])
     
+    # Release the stock reservation: a cancelled invoice's order no longer
+    # counts in available-to-promise.
+    old_order_status = invoice.order.status
+    invoice.order.status = Order.Status.CANCELLED
+    invoice.order.save(update_fields=['status'])
+    
     log_audit(user, 'Invoice', invoice.id, 'CANCEL', before={'status': 'POSTED'}, after={
         'status': 'CANCELLED',
         'credit_note': credit_note.number,
         'return_stock': return_stock,
         'reason': reason,
     })
+    log_audit(user, 'Order', invoice.order.id, 'UPDATE',
+              before={'status': old_order_status},
+              after={'status': Order.Status.CANCELLED, 'reason': reason})
     
     return credit_note
 
@@ -490,6 +499,48 @@ def get_customer_outstanding(customer) -> Decimal:
     for invoice in invoices:
         total += invoice.get_outstanding()
     return q2(total)
+
+
+def get_customer_credit(customer) -> Decimal:
+    """Unallocated credit held for a customer (e.g. from cancelled invoices)."""
+    total = Decimal('0')
+    for payment in customer.payments.all():
+        total += payment.get_unallocated()
+    return q2(total)
+
+
+@transaction.atomic
+def apply_credit(customer, user) -> Decimal:
+    """Allocate unallocated customer credit to open invoices, oldest first."""
+    open_invoices = customer.invoices.filter(
+        status=Invoice.Status.POSTED,
+    ).order_by('date', 'id')
+    applied_total = Decimal('0')
+    
+    for payment in customer.payments.all():
+        credit = payment.get_unallocated()
+        if credit <= 0:
+            continue
+        for invoice in open_invoices:
+            if credit <= 0:
+                break
+            outstanding = invoice.get_outstanding()
+            if outstanding <= 0:
+                continue
+            alloc = min(outstanding, credit)
+            PaymentAllocation.objects.create(
+                payment=payment, invoice=invoice, amount=q2(alloc),
+            )
+            credit = q2(credit - alloc)
+            applied_total += alloc
+    
+    if applied_total > 0:
+        log_audit(user, 'Payment', 'credit', 'UPDATE', after={
+            'customer': customer.name,
+            'applied': str(q2(applied_total)),
+        })
+    
+    return q2(applied_total)
 
 
 def get_customer_ageing(customer) -> dict:

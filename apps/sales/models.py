@@ -285,9 +285,11 @@ class Payment(models.Model):
         super().save(*args, **kwargs)
     
     def get_unallocated(self) -> Decimal:
-        """Unallocated amount."""
+        """Unallocated amount — allocations to CANCELLED invoices don't count."""
         from apps.core.money import q2
-        allocated = self.allocations.aggregate(total=models.Sum('amount'))['total'] or Decimal('0')
+        allocated = self.allocations.filter(
+            invoice__status=Invoice.Status.POSTED,
+        ).aggregate(total=models.Sum('amount'))['total'] or Decimal('0')
         return q2(self.amount - allocated)
 
 
