@@ -5,6 +5,7 @@ All stock changes go through here - views never write to ledger directly.
 
 from decimal import Decimal
 from django.db import transaction
+from django.db.models import Sum
 from django.utils import timezone
 from apps.inventory.models import StockMovement, Batch, Item
 from apps.core.models import log_audit, Setting
@@ -332,6 +333,30 @@ def reverse_movement(original: StockMovement, user, reason: str = '') -> StockMo
     })
     
     return reversal
+
+
+@transaction.atomic
+def true_up_fg_value(run, user) -> Decimal:
+    """
+    Idempotent: make the run's FG ledger value equal to
+    material cost + direct overhead. The monthly pool share is allocated
+    in the costing report only and is NOT posted to the ledger.
+    Returns the posted delta (0 when already correct).
+    """
+    fg = run.product.item
+    target = q2(run.get_material_cost() + run.get_direct_overhead_cost())
+    posted = StockMovement.objects.filter(
+        item=fg,
+        source_type='production_run',
+        source_id=str(run.id),
+    ).aggregate(v=Sum('value'))['v'] or Decimal('0')
+    delta = q2(target - posted)
+    if delta != 0:
+        post_cost_adjustment(
+            fg, delta, 'production_run', run.id, user,
+            run.date, notes='FG value true-up',
+        )
+    return delta
 
 
 def get_item_wac(item: Item, as_of_date=None) -> Decimal:

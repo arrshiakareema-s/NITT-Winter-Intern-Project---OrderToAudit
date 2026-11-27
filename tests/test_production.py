@@ -192,7 +192,7 @@ class TestRunFlow:
         # Edit: flour actually consumed 42 kg
         production_services.edit_posted_run(run, users['production'], {
             flour.id: Decimal('42'),
-        })
+        }, reason='flour remeasured')
         
         flour_issues_after = StockMovement.objects.filter(
             item=flour, movement_type=StockMovement.MovementType.PRODUCTION_ISSUE,

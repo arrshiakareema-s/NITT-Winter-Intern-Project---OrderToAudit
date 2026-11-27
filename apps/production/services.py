@@ -118,8 +118,10 @@ def issue_materials(run: ProductionRun, user, actual_qty_by_item: dict) -> list:
             
             line.compute_variance()
     
-    run.status = ProductionRun.Status.IN_PROGRESS
-    run.save(update_fields=['status'])
+    if run.status == ProductionRun.Status.PLANNED:
+        run.status = ProductionRun.Status.IN_PROGRESS
+        run.started_at = run.started_at or timezone.now()
+        run.save(update_fields=['status', 'started_at'])
     
     log_audit(user, 'ProductionRun', run.id, 'UPDATE', after={
         'action': 'issue_materials',
@@ -188,18 +190,8 @@ def complete_run(run: ProductionRun, user, good_output: Decimal, rejected_output
     # Post FG output
     inv_services.post_production_output(run, user, run.date)
     
-    # Post cost adjustment for overheads (value-only)
-    total_overhead = run.get_overhead_cost()
-    if total_overhead > 0:
-        inv_services.post_cost_adjustment(
-            item=run.product.item,
-            value=total_overhead,
-            source_type='production_run',
-            source_id=run.id,
-            user=user,
-            date=run.date,
-            notes=f'Overhead allocation for run {run.code}',
-        )
+    # True-up FG value to material + direct overhead (pool share is not posted)
+    inv_services.true_up_fg_value(run, user)
     
     run.status = ProductionRun.Status.COMPLETED
     run.completed_at = timezone.now()
@@ -217,17 +209,54 @@ def complete_run(run: ProductionRun, user, good_output: Decimal, rejected_output
 
 
 @transaction.atomic
-def edit_posted_run(run: ProductionRun, user, new_actual_qty_by_item: dict) -> ProductionRun:
+def edit_posted_run(run: ProductionRun, user, new_actual_qty_by_item: dict,
+                    good_output=None, reason: str = '') -> ProductionRun:
     """
-    Edit a posted run: compare desired consumption with posted_qty and post delta.
+    Edit a posted run: post consumption deltas, optionally correct good
+    output (quantity delta as a value-0 FG movement), recompute variances,
+    true-up the FG ledger value. Status stays COMPLETED.
     """
     if run.status != ProductionRun.Status.COMPLETED:
         raise ValueError(f"Run {run.code} is not completed")
+    if not reason:
+        raise ValueError('A reason is required to edit a posted run')
     
-    log_audit(user, 'ProductionRun', run.id, 'UPDATE', before={
+    before = {
         'lines': {str(line.item_id): str(line.actual_qty) for line in run.lines.all()},
-    }, after={
-        'lines': {str(k): str(v) for k, v in new_actual_qty_by_item.items()},
-    })
+        'good_output': str(run.good_output),
+        'rejected_output': str(run.rejected_output),
+    }
     
-    return issue_materials(run, user, new_actual_qty_by_item)
+    # Consumption deltas (issue_materials no longer changes status when not PLANNED)
+    issue_materials(run, user, new_actual_qty_by_item)
+    
+    # Good output correction: quantity delta as a value-0 FG movement
+    if good_output is not None and q3(good_output) != run.good_output:
+        from apps.inventory.models import StockMovement
+        delta_qty = q3(good_output) - run.good_output
+        inv_services.post_movement(
+            item=run.product.item,
+            date=run.date,
+            qty=delta_qty,
+            value=Decimal('0'),
+            movement_type=StockMovement.MovementType.PRODUCTION_OUTPUT,
+            source_type=StockMovement.SourceType.PRODUCTION_RUN,
+            source_id=run.id,
+            user=user,
+            notes=f'Output correction for run {run.code}: {reason}',
+        )
+        run.good_output = q3(good_output)
+        run.save(update_fields=['good_output'])
+    
+    # FG value true-up: material + direct overhead
+    inv_services.true_up_fg_value(run, user)
+    
+    after = {
+        'lines': {str(line.item_id): str(line.actual_qty) for line in run.lines.all()},
+        'good_output': str(run.good_output),
+        'rejected_output': str(run.rejected_output),
+        'reason': reason,
+    }
+    log_audit(user, 'ProductionRun', run.id, 'UPDATE', before=before, after=after)
+    
+    return run

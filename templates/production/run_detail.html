@@ -72,6 +72,9 @@
     <a href="{% url 'production:issue_form' run.id %}" class="btn btn-outline">Issue Materials</a>
     <a href="{% url 'production:complete_form' run.id %}" class="btn btn-success">Complete Run</a>
   {% endif %}
+  {% if run.status == 'COMPLETED' %}
+    <a href="{% url 'production:edit_run' run.id %}" class="btn btn-warning">Edit Run</a>
+  {% endif %}
 </div>
 {% endif %}
 {% endblock %}

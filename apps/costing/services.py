@@ -64,7 +64,7 @@ def get_all_product_costs(from_date=None, to_date=None) -> list:
 
 
 def add_run_overhead(run: ProductionRun, kind: str, amount: Decimal, user) -> RunOverhead:
-    """Add a direct overhead to a run (posts COST_ADJUSTMENT)."""
+    """Add a direct overhead to a run and true-up the FG ledger value."""
     from apps.inventory import services as inv_services
     from django.db import transaction
     from apps.core.models import log_audit
@@ -76,16 +76,8 @@ def add_run_overhead(run: ProductionRun, kind: str, amount: Decimal, user) -> Ru
             amount=q2(amount),
         )
         
-        # Post value-only cost adjustment on FG
-        inv_services.post_cost_adjustment(
-            item=run.product.item,
-            value=q2(amount),
-            source_type='production_run',
-            source_id=run.id,
-            user=user,
-            date=run.date,
-            notes=f'Overhead {kind} for run {run.code}',
-        )
+        # True-up FG value to material + direct overhead (idempotent)
+        inv_services.true_up_fg_value(run, user)
         
         log_audit(user, 'RunOverhead', overhead.id, 'CREATE', after={
             'run': run.code,

@@ -1,0 +1,43 @@
+{% extends 'base.html' %}
+{% block title %}Edit Run — {{ run.code }}{% endblock %}
+{% block content %}
+<h1>Edit Run — {{ run.code }} <span class="badge badge-{{ run.status }}">{{ run.get_status_display }}</span></h1>
+<p class="small muted">The run stays COMPLETED. Only deltas vs the posted ledger are posted; FG value is true-upped automatically.</p>
+
+<div class="card">
+  <form method="post" action="{% url 'production:edit_run_post' run.id %}">
+    {% csrf_token %}
+    <h2>Actual consumption</h2>
+    {% for line in lines %}
+    <div class="form-row" style="margin-bottom:8px">
+      <div style="flex:2">
+        <label>{{ line.item.name }} ({{ line.item.stock_uom.code }})</label>
+        <span class="small muted">planned {{ line.planned_qty }} • posted {{ line.posted_qty }}</span>
+      </div>
+      <div>
+        <input type="number" name="actual_{{ line.item.id }}" step="0.001" min="0"
+               value="{{ line.actual_qty }}" placeholder="Actual">
+      </div>
+    </div>
+    {% endfor %}
+
+    <h2>Output correction (optional)</h2>
+    <div class="form-row">
+      <div>
+        <label for="good_output">Good packets (leave unchanged to keep {{ run.good_output }})</label>
+        <input type="number" name="good_output" id="good_output" step="0.001" min="0"
+               value="{{ run.good_output }}">
+      </div>
+    </div>
+
+    <h2>Reason (mandatory)</h2>
+    <div class="form-row">
+      <div style="flex:2">
+        <input type="text" name="reason" required placeholder="e.g. flour remeasured, output recount">
+      </div>
+    </div>
+
+    <button type="submit" class="btn" style="margin-top:10px">Save Edit</button>
+  </form>
+</div>
+{% endblock %}

@@ -2,6 +2,7 @@
 Production views: runs, issues, completion, overheads, purchases.
 """
 
+import decimal
 import json
 from decimal import Decimal
 
@@ -17,6 +18,7 @@ from apps.production.models import ProductionRun, RunOverhead, MonthlyOverhead
 from apps.production import services as production_services
 from apps.purchasing import services as purchasing_services
 from apps.purchasing.models import Purchase
+from apps.inventory import services as inv_services
 from apps.inventory.selectors import get_stock_summary
 from apps.masters.models import Unit
 
@@ -151,6 +153,41 @@ def complete_run_view(request, pk):
         messages.success(request, f'Run {run.code} completed. Cost per packet: ₹{run.get_cost_per_packet()}')
     except Exception as e:
         messages.error(request, str(e))
+    
+    return redirect('production:run_detail', pk=pk)
+
+
+@role_required(Role.PRODUCTION, Role.OWNER)
+def edit_run_view(request, pk):
+    """Edit a completed run (consumption + good output + mandatory reason)."""
+    run = get_object_or_404(ProductionRun, pk=pk)
+    lines = run.lines.select_related('item').all()
+    return render(request, 'production/edit_run.html', {'run': run, 'lines': lines})
+
+
+@role_required(Role.PRODUCTION, Role.OWNER)
+@require_POST
+def edit_run_post_view(request, pk):
+    run = get_object_or_404(ProductionRun, pk=pk)
+    actual = {}
+    for key, value in request.POST.items():
+        if key.startswith('actual_') and value.strip():
+            actual[int(key.split('_')[1])] = Decimal(value)
+    
+    good_output_raw = request.POST.get('good_output', '').strip()
+    reason = request.POST.get('reason', '')
+    
+    try:
+        production_services.edit_posted_run(
+            run, request.user, actual,
+            good_output=Decimal(good_output_raw) if good_output_raw else None,
+            reason=reason,
+        )
+        messages.success(request, f'Run {run.code} updated (still COMPLETED).')
+    except (ValueError, decimal.InvalidOperation) as e:
+        messages.error(request, f'Could not edit run: {e}')
+    except inv_services.InsufficientStockError as e:
+        messages.error(request, f'Could not edit run: {e}')
     
     return redirect('production:run_detail', pk=pk)
 
