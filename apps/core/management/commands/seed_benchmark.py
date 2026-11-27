@@ -160,6 +160,9 @@ class Command(BaseCommand):
         setting.seller_gstin = '33AAAAA0000A1Z5'
         setting.seller_address = '1 Cooperative Rd, Tiruchirappalli, Tamil Nadu 620001'
         setting.seller_state_code = '33'
+        setting.bank_name = 'Indian Cooperative Bank'
+        setting.bank_account = '123456789012'
+        setting.bank_ifsc = 'ICBL0001234'
         setting.variance_tolerance_pct = Decimal('3.00')
         setting.save()
 
