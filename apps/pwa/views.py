@@ -1,0 +1,88 @@
+"""
+PWA views: manifest, service worker, offline snapshot for salesman.
+"""
+
+import json
+
+from django.http import HttpResponse, JsonResponse
+from django.shortcuts import render
+from django.contrib.auth.decorators import login_required
+from django.views.decorators.http import require_GET
+
+from apps.core.permissions import Role, user_has_role, get_accessible_customers
+from apps.masters.models import Product
+
+
+@require_GET
+def manifest(request):
+    manifest = {
+        'name': 'OrderAudit',
+        'short_name': 'OrderAudit',
+        'description': 'Order-to-Audit System',
+        'start_url': '/',
+        'scope': '/',
+        'display': 'standalone',
+        'theme_color': '#2563eb',
+        'background_color': '#ffffff',
+        'icons': [],
+    }
+    return JsonResponse(manifest)
+
+
+@require_GET
+def service_worker(request):
+    sw = """\
+const CACHE = 'orderaudit-v1';
+const SHELL = ['/static/css/app.css', '/static/js/pwa.js'];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil(caches.keys().then((keys) =>
+    Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))
+  ).then(() => self.clients.claim()));
+});
+
+self.addEventListener('fetch', (e) => {
+  if (e.request.method !== 'GET') return;
+  // Network-first for HTML, cache-first for static
+  if (e.request.mode === 'navigate') {
+    e.respondWith(
+      fetch(e.request).then((res) => {
+        const copy = res.clone();
+        caches.open(CACHE).then((c) => c.put(e.request, copy));
+        return res;
+      }).catch(() => caches.match(e.request).then((r) => r || caches.match('/')))
+    );
+  } else {
+    e.respondWith(
+      caches.match(e.request).then((cached) => cached || fetch(e.request).then((res) => {
+        const copy = res.clone();
+        caches.open(CACHE).then((c) => c.put(e.request, copy));
+        return res;
+      }))
+    );
+  }
+});
+"""
+    return HttpResponse(sw, content_type='application/javascript')
+
+
+@login_required
+@require_GET
+def offline_snapshot(request):
+    """
+    JSON snapshot of the salesman's customers, products and prices for
+    offline order capture.
+    """
+    customers = [
+        {'id': c.id, 'name': c.name} for c in get_accessible_customers(request.user)
+    ]
+    products = [
+        {'id': p.id, 'name': p.item.name, 'price': str(p.default_price),
+         'packs_per_carton': p.packs_per_carton}
+        for p in Product.objects.filter(is_active=True).select_related('item')
+    ]
+    return JsonResponse({'customers': customers, 'products': products})
