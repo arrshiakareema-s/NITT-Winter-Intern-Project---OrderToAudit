@@ -19,7 +19,7 @@
     <div class="stepper" data-product-id="{{ p.id }}" data-price="{{ p.default_price }}" style="margin-bottom:14px">
       <div style="flex:1">
         <strong>{{ p.item.name }}</strong>
-        <div class="small muted">₹{{ p.default_price }} / packet • {{ p.packs_per_carton }} per carton</div>
+        <div class="small muted"><span class="price-label">₹{{ p.default_price }}</span> / packet • {{ p.packs_per_carton }} per carton</div>
         <div class="flex" style="margin-top:4px">
           <button type="button" class="pill" onclick="setUom(this, 'PACKET')" data-uom="PACKET">Packets</button>
           <button type="button" class="pill" onclick="setUom(this, 'CARTON')" data-uom="CARTON">Cartons</button>
@@ -43,6 +43,32 @@
 <script>
 const orderLines = new Map(); // product_id -> {qty, uom, price}
 let orderUom = new Map(); // product_id -> uom
+let priceMap = {}; // customer_id -> {product_id: price}
+
+// Fetch per-customer prices from the server snapshot
+fetch('/pwa/offline-snapshot/')
+  .then(r => r.json())
+  .then(data => {
+    priceMap = data.prices || {};
+    updateCustomerPrices();
+  })
+  .catch(() => {});
+
+function updateCustomerPrices() {
+  const customerId = document.getElementById('customer-select').value;
+  const prices = priceMap[customerId] || {};
+  document.querySelectorAll('.stepper').forEach(stepper => {
+    const pid = stepper.dataset.productId;
+    if (prices[pid] !== undefined) {
+      stepper.dataset.price = prices[pid];
+      const label = stepper.querySelector('.price-label');
+      if (label) label.textContent = '₹' + prices[pid];
+    }
+  });
+  updateTotal();
+}
+
+document.getElementById('customer-select').addEventListener('change', updateCustomerPrices);
 
 function setUom(btn, uom) {
   const stepper = btn.closest('.stepper');
@@ -70,9 +96,11 @@ function step(btn, delta) {
 
 function updateTotal() {
   let total = 0;
-  orderLines.forEach((line) => {
+  orderLines.forEach((line, pid) => {
+    const stepper = document.querySelector('.stepper[data-product-id="' + pid + '"]');
+    const price = stepper ? parseFloat(stepper.dataset.price) : parseFloat(line.price);
     const packs = line.uom === 'CARTON' ? line.qty * 20 : line.qty;
-    total += packs * parseFloat(line.price);
+    total += packs * price;
   });
   document.getElementById('total-amt').textContent = '₹' + total.toFixed(2);
 }

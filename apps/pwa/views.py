@@ -91,14 +91,25 @@ self.addEventListener('fetch', (e) => {
 def offline_snapshot(request):
     """
     JSON snapshot of the salesman's customers, products and prices for
-    offline order capture.
+    offline order capture. Prices are per customer (server remains
+    authoritative at order creation).
     """
-    customers = [
-        {'id': c.id, 'name': c.name} for c in get_accessible_customers(request.user)
-    ]
-    products = [
-        {'id': p.id, 'name': p.item.name, 'price': str(p.default_price),
-         'packs_per_carton': p.packs_per_carton}
-        for p in Product.objects.filter(is_active=True).select_related('item')
-    ]
-    return JsonResponse({'customers': customers, 'products': products})
+    from apps.masters.pricing import get_customer_price_map
+    
+    customers = list(get_accessible_customers(request.user))
+    products = list(Product.objects.filter(is_active=True).select_related('item'))
+    
+    prices = {}
+    for customer in customers:
+        pmap = get_customer_price_map(customer, products)
+        prices[str(customer.id)] = {str(p.id): str(pmap[p.id]) for p in products}
+    
+    return JsonResponse({
+        'customers': [{'id': c.id, 'name': c.name} for c in customers],
+        'products': [
+            {'id': p.id, 'name': p.item.name, 'price': str(p.default_price),
+             'packs_per_carton': p.packs_per_carton}
+            for p in products
+        ],
+        'prices': prices,
+    })

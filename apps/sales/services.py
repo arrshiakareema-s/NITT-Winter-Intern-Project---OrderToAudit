@@ -46,13 +46,18 @@ def create_order(customer, salesman, date, lines: list, client_uuid=None, user=N
         kwargs['client_uuid'] = client_uuid
     order = Order.objects.create(**kwargs)
     
+    # Server-side pricing: the client-supplied price is ignored; the price
+    # always comes from the active CustomerPrice override or default_price.
+    from apps.masters.pricing import get_price
+    
     for line_data in lines:
+        price = get_price(customer, line_data['product'], date)
         OrderLine.objects.create(
             order=order,
             product=line_data['product'],
             uom=line_data.get('uom', 'PACKET'),
             qty=q3(line_data['qty']),
-            price=q2(line_data['price']),
+            price=q2(price),
         )
     
     log_audit(user or salesman, 'Order', order.id, 'CREATE', after={
