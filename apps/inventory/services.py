@@ -42,11 +42,23 @@ def post_movement(
     
     # Check for negative stock on issues
     if qty < 0:
-        current_balance = get_stock_balance(item, as_of_date=date)
+        # Lock the item row: a no-op on SQLite, a real lock on PostgreSQL
+        # so two concurrent users cannot oversell the same item.
+        Item.objects.select_for_update().get(pk=item.pk)
+        # The CURRENT balance must stay non-negative ...
+        current_balance = get_stock_balance(item)
         if current_balance + qty < 0:
             raise InsufficientStockError(
-                f"Insufficient stock for {item.code}: {current_balance} available, "
+                f"Insufficient stock for {item.code}: {current_balance} available now, "
                 f"trying to issue {abs(qty)}"
+            )
+        # ... and the balance as of the posting date must too, so a
+        # backdated issue cannot push any later balance negative.
+        balance_at_date = get_stock_balance(item, as_of_date=date)
+        if balance_at_date + qty < 0:
+            raise InsufficientStockError(
+                f"Insufficient stock for {item.code} as of {date}: "
+                f"{balance_at_date} available, trying to issue {abs(qty)}"
             )
     
     movement = StockMovement.objects.create(
@@ -241,35 +253,43 @@ def post_sale_dispatch(dispatch_line, user, date=None) -> StockMovement:
 
 
 @transaction.atomic
-def post_sales_return(credit_note, user, date=None) -> StockMovement:
-    """Post sales return (positive FG qty at original rate)."""
-    from apps.sales.models import CreditNote
+def post_sales_return(credit_note, user, date=None) -> list:
+    """
+    Post sales returns for a credit note: one SALES_RETURN per invoice line
+    for that line's own FG item, valued at its current WAC. Only if the
+    invoice was actually dispatched (nothing left the factory otherwise).
+    """
+    from apps.sales.models import CreditNote, DispatchLine
     if not isinstance(credit_note, CreditNote):
         raise ValueError("Expected CreditNote")
     
     if date is None:
         date = credit_note.date
     
-    # For simplicity, value at current WAC; could use original invoice rate
-    item = credit_note.invoice.lines.first().product.item if credit_note.invoice.lines.exists() else None
-    if not item:
-        raise ValueError("No invoice lines to return")
+    invoice = credit_note.invoice
+    if not invoice.dispatches.exists():
+        return []  # nothing left the factory
     
-    qty = q3(credit_note.qty_returned)
-    wac = get_item_wac(item, as_of_date=date)
-    value = multiply_qty_rate(qty, wac)
+    movements = []
+    for line in invoice.lines.all():
+        item = line.product.item
+        qty = q3(line.qty)
+        wac = get_item_wac(item, as_of_date=date)
+        value = multiply_qty_rate(qty, wac)
+        movement = post_movement(
+            item=item,
+            date=date,
+            qty=qty,
+            value=value,
+            movement_type=StockMovement.MovementType.SALES_RETURN,
+            source_type=StockMovement.SourceType.CREDIT_NOTE,
+            source_id=credit_note.id,
+            user=user,
+            notes=f'Credit note {credit_note.number} return',
+        )
+        movements.append(movement)
     
-    return post_movement(
-        item=item,
-        date=date,
-        qty=qty,
-        value=value,
-        movement_type=StockMovement.MovementType.SALES_RETURN,
-        source_type=StockMovement.SourceType.CREDIT_NOTE,
-        source_id=credit_note.id,
-        user=user,
-        notes=f'Credit note {credit_note.number} return',
-    )
+    return movements
 
 
 @transaction.atomic
