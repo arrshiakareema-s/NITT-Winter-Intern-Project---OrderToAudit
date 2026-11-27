@@ -103,7 +103,9 @@ def issue_materials_view(request, pk):
     try:
         production_services.issue_materials(run, request.user, actual_qty_by_item)
         messages.success(request, f'Materials issued for run {run.code}.')
-    except Exception as e:
+    except ValueError as e:
+        messages.error(request, str(e))
+    except inv_services.InsufficientStockError as e:
         messages.error(request, str(e))
     
     return redirect('production:run_detail', pk=pk)
@@ -151,8 +153,12 @@ def complete_run_view(request, pk):
             wastage_by_item=wastage_by_item,
         )
         messages.success(request, f'Run {run.code} completed. Cost per packet: ₹{run.get_cost_per_packet()}')
-    except Exception as e:
+    except ValueError as e:
         messages.error(request, str(e))
+    except inv_services.InsufficientStockError as e:
+        messages.error(request, str(e))
+    except decimal.InvalidOperation as e:
+        messages.error(request, f'Invalid number: {e}')
     
     return redirect('production:run_detail', pk=pk)
 
@@ -214,6 +220,9 @@ def purchase_entry(request):
 @role_required(Role.PRODUCTION, Role.OWNER)
 @require_POST
 def create_purchase_view(request):
+    import logging
+    from apps.core.money import parse_decimal
+    logger = logging.getLogger(__name__)
     from apps.masters.models import Supplier
     supplier_id = request.POST.get('supplier_id')
     bill_no = request.POST.get('bill_no', '')
@@ -230,12 +239,13 @@ def create_purchase_view(request):
                     item = Item.objects.get(id=item_id)
                     lines.append({
                         'item': item,
-                        'qty': Decimal(qty),
+                        'qty': parse_decimal(qty, 'quantity'),
                         'uom': item.stock_uom,
-                        'rate': Decimal(rate),
+                        'rate': parse_decimal(rate, 'rate'),
                     })
-                except (Item.DoesNotExist, ValueError):
-                    continue
+                except (Item.DoesNotExist, ValueError) as e:
+                    messages.error(request, str(e))
+                    return redirect('production:purchase_entry')
     
     try:
         supplier = Supplier.objects.get(id=supplier_id)
@@ -248,8 +258,13 @@ def create_purchase_view(request):
             user=request.user, lines=lines, bill_no=bill_no,
         )
         messages.success(request, f'Purchase {purchase.number} posted to stock.')
-    except (Supplier.DoesNotExist, Exception) as e:
+    except Supplier.DoesNotExist as e:
         messages.error(request, str(e))
+    except ValueError as e:
+        messages.error(request, str(e))
+    except Exception:
+        logger.exception('Unexpected error creating purchase')
+        messages.error(request, 'Something went wrong posting the purchase.')
     
     return redirect('production:purchase_list')
 
