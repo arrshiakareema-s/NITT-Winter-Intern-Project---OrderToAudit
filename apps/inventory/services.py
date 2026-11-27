@@ -172,23 +172,20 @@ def post_production_output(run, user, date=None) -> StockMovement:
     fg_item = run.product.item
     good_output = q3(run.good_output)
     
-    # Total run material cost only (overheads posted separately as COST_ADJUSTMENT)
+    # Post the ledger material cost itself as the FG value (exact — no
+    # per-packet rounding that would drift paise).
     material_cost = run.get_material_cost()
-    
-    # Value per packet
-    value_per_packet = divide_money_qty(material_cost, good_output) if good_output > 0 else Decimal('0')
-    total_value = multiply_qty_rate(good_output, value_per_packet)
     
     return post_movement(
         item=fg_item,
         date=date,
         qty=good_output,
-        value=total_value,
+        value=material_cost,
         movement_type=StockMovement.MovementType.PRODUCTION_OUTPUT,
         source_type=StockMovement.SourceType.PRODUCTION_RUN,
         source_id=run.id,
         user=user,
-        notes=f'Production output for run {run.code}: {good_output} packets @ {value_per_packet}',
+        notes=f'Production output for run {run.code}: {good_output} packets',
     )
 
 

@@ -4,6 +4,7 @@ Production models: ProductionRun, ProductionRunLine, RunOverhead, MonthlyOverhea
 
 from decimal import Decimal
 from django.db import models
+from django.db.models import Sum
 from django.contrib.auth.models import User
 from apps.masters.models import Product, Bom, Item
 from apps.core.models import DocSequence
@@ -51,13 +52,25 @@ class ProductionRun(models.Model):
         super().save(*args, **kwargs)
     
     def get_material_cost(self) -> Decimal:
-        """Run material cost = sum of actual_qty x valued rate (wastage included)."""
-        from apps.core.money import q2, multiply_qty_rate
-        total = Decimal('0')
-        for line in self.lines.all():
-            wac = line.item.get_current_wac()
-            total += multiply_qty_rate(line.actual_qty, wac)
-        return q2(total)
+        """Run material cost from the ledger issue values (never today's WAC)."""
+        from apps.inventory.models import StockMovement as SM
+        from apps.core.money import q2
+        total = SM.objects.filter(
+            source_type='production_run', source_id=str(self.id),
+            item__type__in=['RAW', 'PACK'],
+        ).aggregate(v=Sum('value'))['v'] or Decimal('0')
+        # issues are negative, reversals positive; cost = -(net)
+        return q2(-total)
+    
+    def get_line_cost(self, line) -> Decimal:
+        """Ledger cost of a single material line of this run."""
+        from apps.inventory.models import StockMovement as SM
+        from apps.core.money import q2
+        total = SM.objects.filter(
+            source_type='production_run', source_id=str(self.id),
+            item=line.item,
+        ).aggregate(v=Sum('value'))['v'] or Decimal('0')
+        return q2(-total)
     
     def get_direct_overhead_cost(self) -> Decimal:
         """Direct overheads entered against the run."""
