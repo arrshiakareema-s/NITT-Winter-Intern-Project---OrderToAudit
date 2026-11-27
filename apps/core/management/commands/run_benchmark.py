@@ -22,9 +22,47 @@ from apps.production.models import ProductionRun, RunOverhead
 class Command(BaseCommand):
     help = 'Execute benchmark steps 1-8 and print results table'
 
+    def add_arguments(self, parser):
+        parser.add_argument('--fresh', action='store_true',
+                            help='Delete benchmark-created documents (purchases, runs, orders, '
+                                 'invoices, dispatches, payments, credit notes and all non-opening '
+                                 'movements) before running.')
+
     def handle(self, *args, **options):
+        if options['fresh']:
+            reset_benchmark()
         results = run_benchmark()
         print_results(results)
+
+
+def reset_benchmark():
+    """Remove benchmark-generated documents, keeping masters and opening stock."""
+    from apps.sales.models import (Order, Invoice, CreditNote, Dispatch, Payment, PaymentAllocation)
+    from apps.production.models import ProductionRun, ProductionRunLine, RunOverhead, MonthlyOverhead
+    from apps.purchasing.models import Purchase, PurchaseLine
+    from apps.inventory.models import StockMovement
+    from apps.core.models import DocSequence, AuditLog
+
+    PaymentAllocation.objects.all().delete()
+    Payment.objects.all().delete()
+    CreditNote.objects.all().delete()
+    Dispatch.objects.all().delete()
+    Invoice.objects.all().delete()
+    Order.objects.all().delete()
+    RunOverhead.objects.all().delete()
+    ProductionRunLine.objects.all().delete()
+    ProductionRun.objects.all().delete()
+    MonthlyOverhead.objects.all().delete()
+    PurchaseLine.objects.all().delete()
+    Purchase.objects.all().delete()
+    # Keep OPENING movements; delete the rest (ledger stays consistent)
+    StockMovement.objects.exclude(movement_type=StockMovement.MovementType.OPENING).delete()
+    DocSequence.objects.all().delete()
+    AuditLog.objects.all().delete()
+    from django.db import connection
+    if connection.vendor == 'sqlite':
+        with connection.cursor() as cursor:
+            cursor.execute("DELETE FROM sqlite_sequence;")
 
 
 def run_benchmark() -> dict:

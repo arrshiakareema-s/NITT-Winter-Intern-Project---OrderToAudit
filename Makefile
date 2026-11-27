@@ -13,7 +13,10 @@ seed:
 	docker compose run --rm web python manage.py seed_benchmark
 
 benchmark:
-	docker compose run --rm web python manage.py run_benchmark
+	docker compose run --rm web python manage.py run_benchmark --fresh
+
+design-pdf:
+	docker compose run --rm web python docs/export_design_pdf.py docs/DESIGN.pdf
 
 shell:
 	docker compose run --rm web python manage.py shell
