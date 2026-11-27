@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "orderaudit"
+version = "0.1.0"
+description = "Order-to-Audit System for Cooperative Governance"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "Django>=5.0,<6.0",
+    "psycopg2-binary>=2.9",
+    "django-environ>=0.11",
+    "openpyxl>=3.1",
+    "weasyprint>=60",
+    "num2words>=0.5",
+    "factory-boy>=3.3",
+    "pytest>=7.4",
+    "pytest-django>=4.8",
+    "pytest-cov>=4.1",
+    "gunicorn>=21",
+    "whitenoise>=6.6",
+]
+
+[project.optional-dependencies]
+dev = [
+    "ruff>=0.3",
+    "black>=23",
+    "isort>=5.13",
+    "pre-commit>=3.6",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["apps*", "config*", "tests*"]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings"
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+addopts = "-v --tb=short"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+select = ["E", "F", "W", "I", "N", "UP", "B", "C4", "T20"]
+ignore = ["E501", "B008"]
