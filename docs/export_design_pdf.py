@@ -73,18 +73,19 @@ body = convert(md)
 html_doc = f"""<!DOCTYPE html>
 <html><head><meta charset="utf-8">
 <style>
-@page {{ size: A4; margin: 2cm; }}
-body {{ font-family: sans-serif; font-size: 10px; line-height: 1.5; color: #222; }}
-h1 {{ font-size: 18px; border-bottom: 2px solid #2563eb; padding-bottom: 4px; }}
-h2 {{ font-size: 14px; color: #2563eb; margin-top: 18px; }}
-h3 {{ font-size: 12px; margin-top: 12px; }}
-table {{ border-collapse: collapse; width: 100%; margin: 8px 0; }}
-th, td {{ border: 1px solid #999; padding: 4px 6px; text-align: left; }}
+@page {{ size: A4; margin: 1.4cm; }}
+body {{ font-family: sans-serif; font-size: 9px; line-height: 1.35; color: #222; }}
+h1 {{ font-size: 15px; border-bottom: 2px solid #2563eb; padding-bottom: 2px; margin: 0 0 6px; }}
+h2 {{ font-size: 11.5px; color: #2563eb; margin: 10px 0 4px; }}
+h3 {{ font-size: 10px; margin-top: 8px; }}
+p {{ margin: 3px 0; }}
+table {{ border-collapse: collapse; width: 100%; margin: 5px 0; }}
+th, td {{ border: 1px solid #999; padding: 2px 5px; text-align: left; }}
 th {{ background: #eef2ff; }}
-code {{ background: #f1f5f9; padding: 0 3px; border-radius: 3px; }}
-pre {{ background: #f8fafc; border: 1px solid #e2e8f0; padding: 8px; border-radius: 6px;
-      overflow-x: auto; font-size: 9px; }}
-li {{ margin: 2px 0; }}
+code {{ background: #f1f5f9; padding: 0 2px; border-radius: 3px; }}
+pre {{ background: #f8fafc; border: 1px solid #e2e8f0; padding: 5px; border-radius: 5px;
+      overflow-x: auto; font-size: 8px; line-height: 1.25; margin: 4px 0; }}
+li {{ margin: 1px 0; }}
 </style></head><body>{body}</body></html>"""
 
 from weasyprint import HTML

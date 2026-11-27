@@ -50,31 +50,28 @@ value(item)   = SUM(StockMovement.value WHERE item=item AND date<=as_of)
 WAC(item)     = value / balance            (rounded to 4 dp, rate precision)
 ```
 
-- `StockMovement` is insert-only. Indexes on `(item, date)`.
-- **Immutability:** undo = a `REVERSAL` movement pointing at the original via
-  `reversal_of`. Nothing is ever deleted or edited.
-- **Traceability:** every movement stores `source_type`/`source_id`
-  (purchase, production_run, dispatch, credit_note, adjustment, opening) and
-  the stock ledger report links to the source document.
-- `manage.py reconcile_stock` recomputes balances from the ledger and prints
-  them — agreement with the query sums is asserted in tests.
-- Views and other apps never write the ledger directly; only
-  `inventory/services.py` creates movements (posting services wrap in
-  `transaction.atomic()`; issues check for negative stock under lock).
+- `StockMovement` is insert-only (indexes on item+date). Undo = a `REVERSAL`
+  row via `reversal_of`; nothing is edited or deleted. Every movement stores
+  `source_type`/`source_id` — the ledger report links to the source document.
+  `manage.py reconcile_stock` recomputes balances from the ledger (agreement
+  asserted in tests).
+- Only `inventory/services.py` writes the ledger. Issue postings lock the
+  item row (`select_for_update`) and require BOTH the current balance and the
+  as-of-date balance to stay non-negative — a backdated issue cannot push any
+  later balance negative. An invoice can be dispatched only once.
 
 ## 3. BOM consumption and variance
 
-- `planned_qty = bom_line.qty_per_batch × batches`, converted to the item's
-  stock UOM.
-- `expected_output = bom.expected_yield × batches`.
-- Consumption variance % = `(actual − planned) / planned × 100`.
-- Yield variance % = `(good_output − expected) / expected × 100`.
-- Flag when `abs(variance) > variance_tolerance_pct` (strictly greater, 3%).
-  A line with no planned quantity (unplanned item) is always flagged.
-- Wastage is recorded per line; rejected packets at product level.
-- Run lines are posted when their actual quantity is entered (two-step flow:
-  issue flour/oil/spice first, pouches and cartons at completion — no special
-  case). Editing a posted run posts only the delta vs `posted_qty`.
+- `planned_qty = bom_line.qty_per_batch × batches` (converted to stock UOM);
+  `expected_output = bom.expected_yield × batches`.
+- Consumption variance % = (actual − planned)/planned × 100; yield variance %
+  = (good − expected)/expected × 100. Flag when `abs(variance) >
+  variance_tolerance_pct` (strictly greater, 3%); unplanned lines always
+  flagged; negative variances flagged too. Wastage per line; rejected packets
+  at product level.
+- Lines post when their actual quantity is entered (two-step flow: flour/oil/
+  spice first, pouches/cartons at completion). Editing a posted run posts only
+  deltas vs `posted_qty`; it stays COMPLETED.
 
 ## 4. Unit conversion
 
@@ -87,63 +84,48 @@ WAC(item)     = value / balance            (rounded to 4 dp, rate precision)
   packets or cartons; converted to packets on save. 188 packets = 9.4 cartons
   → 9 cartons consumed, 8 loose packets tracked as packets.
 
-## 5. Valuation and overhead allocation rule
+## 5. Valuation and overhead rule
 
-- **WAC perpetual.** Raw/pack issues are valued at ledger-value ÷ ledger-qty
-  at issue time. Purchase price changes are smoothed; no lot tracking.
-  (FIFO alternative: flour 40 kg @ ₹42 = ₹1,680 → run cost ₹5,810, ≈₹30.90/
-  packet — explained in README.)
-- **Run material cost comes from the ledger issue values** — the sum of the
-  run's RAW/PACK issue movements (issues negative, reversals positive), never
-  `actual_qty × today's WAC`. A later purchase cannot change an old run's
-  cost, and consuming an item to zero keeps the right value. The
-  `PRODUCTION_OUTPUT` movement posts this material cost directly as the FG
-  value (no per-packet rounding, so 4,055.00 stays 4,055.00).
-- **FG ledger carries material plus direct overhead.** `complete_run` and
-  `add_run_overhead` true the run's FG ledger value up to
-  `material + direct overhead` with an idempotent value-only adjustment. The
+- **WAC perpetual.** Issues valued at ledger-value ÷ ledger-qty at issue
+  time. (FIFO alternative: flour 40 kg @ ₹42 → run cost ₹5,810 ≈ ₹30.90/
+  packet — see README.)
+- **Material cost comes from the ledger**: the sum of the run's RAW/PACK
+  issue values (issues negative, reversals positive). A later purchase cannot
+  change an old run's cost; consuming an item to zero keeps its value. The
+  `PRODUCTION_OUTPUT` movement posts this material cost directly as FG value
+  (no per-packet rounding → 4,055.00 stays 4,055.00).
+- **FG ledger = material + direct overhead.** `complete_run` and
+  `add_run_overhead` run an idempotent true-up (value-only adjustment). The
   monthly pool (`MonthlyOverhead`) is allocated pro rata to each run's
-  expected output weight in kg **in the costing report only** and is NOT
-  posted to the ledger.
-- **Cost per packet = (materials + overheads) / good packets** (188, not 200).
-  Margin = selling price (pre-tax) − cost per packet. Standard cost per packet
-  = BOM at current WAC / expected yield, shown beside actual cost.
-- Editing a completed run stays COMPLETED: consumption deltas post only the
-  difference vs `posted_qty`, output corrections post a value-0 quantity
-  movement, and the FG value true-up runs afterwards (reason + audit entry
-  required).
+  expected output weight (kg) **in the costing report only** — not posted.
+- **Cost per packet = (materials + overheads) / good output** (188, not 200);
+  wastage is real cost. Margin = selling price − cost per packet. Standard
+  cost = BOM at current WAC / expected yield, shown beside actual. Editing a
+  completed run posts only deltas and keeps it COMPLETED (reason + audit).
 
 ## 6. GST rounding rule
 
-- Seller state from `Setting` (Tamil Nadu, 33). Place of supply = customer's
-  state.
-- Per line: `taxable = q2(qty × rate)`; `tax = q2(taxable × gst_rate/100)`.
-- Intra-state: `cgst = q2(tax/2)`, `sgst = tax − cgst`. Inter-state: `igst = tax`.
-- Invoice totals are the **sum of line values** — register, PDF and GST report
-  always agree. Round-off to the nearest rupee is optional and shown
-  separately. All rounding is ROUND_HALF_UP via one helper (`money.q2`).
-- Numbering `INV/2026-27/0001` per financial year (April–March) from
-  `DocSequence` under `select_for_update()` row lock — gapless. Credit notes
-  `CN/2026-27/0001`.
+Seller state from `Setting` (Tamil Nadu, 33); place of supply = customer's
+state. Per line: `taxable = q2(qty × rate)`, `tax = q2(taxable × rate/100)`;
+intra-state `cgst = q2(tax/2)`, `sgst = tax − cgst`; inter-state `igst = tax`.
+Invoice totals are the **sum of line values** — register, PDF and GST report
+always agree. All rounding ROUND_HALF_UP via `money.q2`. Numbering
+`INV/2026-27/0001` per financial year (April–March) from `DocSequence` under a
+row lock (gapless); credit notes `CN/2026-27/0001`. Outward-supply reports
+include every invoice dated in the period whatever its status; credit notes
+report on their own date (Less/Net rows). Prices resolve server-side: active
+`CustomerPrice` override, else `default_price` — client prices are ignored.
 
 ## 7. Audit approach
 
 - `AuditLog(user, timestamp, model, object_id, action, before_json,
-  after_json)` written for create/update/cancel on orders, invoices, runs,
-  BOMs, prices, purchases and all stock movements — via the model/services
-  layer, not the DB.
-- Posted invoices are never deleted; cancellation creates a credit note
-  (optionally returning stock, one return movement per invoice line), the
-  order is CANCELLED so its stock reservation is released, and payments
-  already made become customer credit that can be applied to open invoices.
-- An invoice can be dispatched only once (row lock + check), and every issue
-  posting locks the item row and requires both the current balance and the
-  as-of-date balance to stay non-negative.
-- Outward-supply reports include every invoice dated in the period whatever
-  its status — cancellations don't rewrite history; credit notes report on
-  their own date (Less/Net rows in the GST summary).
-- Client-supplied prices are ignored: the price always resolves server-side
-  from the active `CustomerPrice` override or the product's `default_price`.
-- Role access enforced in a single `permissions.py` decorator and queryset
-  scoping — never by hiding menu items alone. One test per role asserts
-  403/200 behaviour.
+  after_json)` for create/update/cancel on orders, invoices, runs, BOMs,
+  prices, purchases and all stock movements.
+- Posted invoices are never deleted: cancellation creates a credit note
+  (returns post one movement per invoice line), the order becomes CANCELLED
+  so its stock reservation is released, and payments made become customer
+  credit applicable to open invoices (oldest first).
+- Public invoice share: signed token (`/sales/i/<token>/`), 7-day expiry —
+  404 bad signature, 410 expired, no login.
+- RBAC enforced in one `permissions.py` decorator + queryset scoping, never
+  by hiding menus. One test per role asserts 403/200.
