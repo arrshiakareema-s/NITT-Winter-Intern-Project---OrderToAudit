@@ -24,7 +24,7 @@ from apps.core.permissions import (Role, user_has_role, user_has_any_role, role_
 from apps.masters.models import Customer, Product
 from apps.sales.models import Order, OrderLine, Invoice, CreditNote, Payment
 from apps.sales import services as sales_services
-from apps.sales.tax import compute_tax_preview
+from apps.sales.tax import compute_order_tax_preview
 from apps.inventory.selectors import get_stock_balance, get_available_to_promise
 
 
@@ -148,7 +148,7 @@ def order_detail(request, pk):
             'shortage': shortage if shortage > 0 else Decimal('0'),
         })
     
-    preview = compute_tax_preview(order.customer, order.get_total_value())
+    preview = compute_order_tax_preview(order)
     
     return render(request, 'sales/order_detail.html', {
         'order': order,
@@ -170,6 +170,7 @@ def get_reserved_qty(product) -> Decimal:
 @require_POST
 def edit_order_lines_view(request, pk):
     """Edit line quantities/prices before approval."""
+    from apps.core.money import parse_decimal
     order = get_object_or_404(Order, pk=pk)
     edits = {}
     for key, value in request.POST.items():
@@ -182,12 +183,12 @@ def edit_order_lines_view(request, pk):
     
     try:
         parsed = {
-            lid: {k: Decimal(v) for k, v in fields.items()}
+            lid: {k: parse_decimal(v, k) for k, v in fields.items()}
             for lid, fields in edits.items()
         }
         sales_services.update_order_lines(order, request.user, parsed)
         messages.success(request, f'Order {order.order_no} lines updated.')
-    except (ValueError, decimal.InvalidOperation) as e:
+    except ValueError as e:
         messages.error(request, f'Could not update order: {e}')
     
     return redirect('sales:order_detail', pk=pk)
@@ -347,26 +348,27 @@ def payment_entry(request):
 @role_required(Role.ADMIN, Role.OWNER)
 @require_POST
 def create_payment_view(request):
+    from apps.core.money import parse_decimal
     customer_id = request.POST.get('customer_id')
-    amount = request.POST.get('amount')
     mode = request.POST.get('mode', Payment.Mode.UPI)
     reference = request.POST.get('reference', '')
     allocations_json = request.POST.get('allocations', '{}')
     
     try:
         customer = Customer.objects.get(id=customer_id)
+        amount = parse_decimal(request.POST.get('amount'), 'amount')
         allocations = json.loads(allocations_json)
         payment = sales_services.create_payment(
             customer=customer,
             date=timezone.now().date(),
-            amount=Decimal(amount),
+            amount=amount,
             user=request.user,
             mode=mode,
             reference=reference,
             allocations=allocations or None,
         )
         messages.success(request, f'Payment {payment.number} recorded.')
-    except (Customer.DoesNotExist, ValueError) as e:
+    except (Customer.DoesNotExist, ValueError, json.JSONDecodeError) as e:
         messages.error(request, str(e))
     
     return redirect('sales:payment_entry')

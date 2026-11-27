@@ -11,7 +11,7 @@ from django.utils import timezone
 
 class Setting(models.Model):
     """Singleton model for global settings."""
-    seller_name = models.CharField(max_length=100, default='Mithra Cooperative')
+    seller_name = models.CharField(max_length=100, default='OrderAudit Demo Co-op')
     seller_gstin = models.CharField(max_length=15, default='33AAAAA0000A1Z5')
     seller_address = models.TextField(default='')
     seller_state_code = models.CharField(max_length=2, default='33')  # Tamil Nadu

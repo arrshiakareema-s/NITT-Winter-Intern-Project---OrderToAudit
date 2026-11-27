@@ -57,7 +57,7 @@ def compute_invoice_totals(lines_tax: list) -> dict:
 
 
 def compute_tax_preview(customer, taxable_value: Decimal) -> dict:
-    """Preview tax for an order."""
+    """Preview tax for an order (single-rate helper)."""
     from apps.core.models import Setting
     setting = Setting.get_solo()
     intra = is_intra_state(setting.seller_state_code, customer.state_code)
@@ -73,6 +73,39 @@ def compute_tax_preview(customer, taxable_value: Decimal) -> dict:
         'sgst': line['sgst'],
         'igst': line['igst'],
         'total': q2(line['taxable'] + line['cgst'] + line['sgst'] + line['igst']),
+    }
+
+
+def compute_order_tax_preview(order) -> dict:
+    """
+    Per-line GST preview using each product's real gst_rate, summed.
+    Used on the admin order screen.
+    """
+    from apps.core.models import Setting
+    setting = Setting.get_solo()
+    intra = is_intra_state(setting.seller_state_code, order.customer.state_code)
+    
+    line_taxes = []
+    rates = set()
+    for line in order.lines.all():
+        qty = line.qty_in_packets
+        tax = compute_line_tax(qty * line.price, line.product.gst_rate, intra)
+        line_taxes.append(tax)
+        rates.add(str(line.product.gst_rate))
+    
+    taxable = sum((t['taxable'] for t in line_taxes), Decimal('0'))
+    cgst = sum((t['cgst'] for t in line_taxes), Decimal('0'))
+    sgst = sum((t['sgst'] for t in line_taxes), Decimal('0'))
+    igst = sum((t['igst'] for t in line_taxes), Decimal('0'))
+    
+    return {
+        'is_intra_state': intra,
+        'taxable': q2(taxable),
+        'cgst': q2(cgst),
+        'sgst': q2(sgst),
+        'igst': q2(igst),
+        'total': q2(taxable + cgst + sgst + igst),
+        'rates': sorted(rates),
     }
 
 

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "orderaudit"
 version = "0.1.0"
-description = "Order-to-Audit System for Cooperative Governance"
+description = "Order-to-Audit System: order to auditor's monthly reports, every transaction entered once"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -43,8 +43,7 @@ python_classes = ["Test*"]
 python_functions = ["test_*"]
 addopts = "-v --tb=short"
 
-[tool.ruff]
+[tool.ruff.lint]
 line-length = 100
-target-version = "py312"
 select = ["E", "F", "W", "I", "N", "UP", "B", "C4", "T20"]
 ignore = ["E501", "B008"]

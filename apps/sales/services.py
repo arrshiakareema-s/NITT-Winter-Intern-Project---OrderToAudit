@@ -210,12 +210,13 @@ def reject_order(order: Order, user, reason: str = '') -> Order:
     if order.status in [Order.Status.INVOICED, Order.Status.DISPATCHED, Order.Status.CANCELLED]:
         raise ValueError(f"Order {order.order_no} cannot be rejected from status {order.status}")
     
+    old = order.status
     order.status = Order.Status.REJECTED
     if reason:
         order.shortage_note = reason
     order.save(update_fields=['status', 'shortage_note'])
     
-    log_audit(user, 'Order', order.id, 'UPDATE', before={'status': order.status},
+    log_audit(user, 'Order', order.id, 'UPDATE', before={'status': old},
               after={'status': 'REJECTED', 'reason': reason})
     
     return order
@@ -227,12 +228,13 @@ def cancel_order(order: Order, user, reason: str = '') -> Order:
     if order.status in [Order.Status.INVOICED, Order.Status.DISPATCHED]:
         raise ValueError(f"Order {order.order_no} cannot be cancelled after invoicing")
     
+    old = order.status
     order.status = Order.Status.CANCELLED
     if reason:
         order.shortage_note = reason
     order.save(update_fields=['status', 'shortage_note'])
     
-    log_audit(user, 'Order', order.id, 'CANCEL', before={'status': order.status},
+    log_audit(user, 'Order', order.id, 'CANCEL', before={'status': old},
               after={'status': 'CANCELLED', 'reason': reason})
     
     return order

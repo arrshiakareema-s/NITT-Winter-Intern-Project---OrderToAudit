@@ -8,7 +8,7 @@ from django.contrib.auth.decorators import login_required
 from django.shortcuts import render, redirect
 from django.utils import timezone
 
-from apps.core.permissions import Role, user_has_role
+from apps.core.permissions import Role, user_has_role, role_required
 from apps.inventory.selectors import get_stock_summary, get_available_to_promise
 from apps.masters.models import Item, Product
 from apps.sales.models import Order, Invoice, Payment
@@ -26,7 +26,15 @@ def home(request):
     return owner_dashboard(request)
 
 
-@login_required
+def get_pending_dispatch_count() -> int:
+    """Posted invoices with no dispatch yet."""
+    return Invoice.objects.filter(
+        status=Invoice.Status.POSTED,
+        dispatches__isnull=True,
+    ).count()
+
+
+@role_required(Role.OWNER, Role.ADMIN, Role.ACCOUNTANT)
 def owner_dashboard(request):
     """Owner/admin/accountant dashboard."""
     today = timezone.now().date()
@@ -35,7 +43,7 @@ def owner_dashboard(request):
     context = {
         'today_orders': Order.objects.filter(date=today).count(),
         'submitted_orders': Order.objects.filter(status=Order.Status.SUBMITTED).count(),
-        'pending_dispatch': Invoice.objects.filter(status=Invoice.Status.POSTED).count(),
+        'pending_dispatch': get_pending_dispatch_count(),
         'fg_products': Product.objects.filter(is_active=True),
         'stock': get_stock_summary(),
         'low_stock_items': [s for s in get_stock_summary() if s['is_low']],

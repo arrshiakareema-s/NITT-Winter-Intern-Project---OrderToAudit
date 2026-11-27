@@ -19,11 +19,11 @@
 
   <div class="card">
     <h2>GST Preview</h2>
-    <p>Taxable: ₹{{ preview.taxable }}</p>
+    <p>Taxable: ₹{{ preview.taxable }} <span class="pill">GST {% for r in preview.rates %}{{ r }}%{% if not forloop.last %}, {% endif %}{% endfor %}</span></p>
     {% if preview.is_intra_state %}
-      <p>CGST (2.5%): ₹{{ preview.cgst }} • SGST (2.5%): ₹{{ preview.sgst }}</p>
+      <p>CGST: ₹{{ preview.cgst }} • SGST: ₹{{ preview.sgst }}</p>
     {% else %}
-      <p>IGST (5%): ₹{{ preview.igst }}</p>
+      <p>IGST: ₹{{ preview.igst }}</p>
     {% endif %}
     <p><strong>Total: ₹{{ preview.total }}</strong></p>
   </div>

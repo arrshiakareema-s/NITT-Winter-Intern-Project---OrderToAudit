@@ -156,7 +156,7 @@ class Command(BaseCommand):
 
         # ---- Setting ----
         setting = Setting.get_solo()
-        setting.seller_name = 'Mithra Cooperative'
+        setting.seller_name = 'OrderAudit Demo Co-op'
         setting.seller_gstin = '33AAAAA0000A1Z5'
         setting.seller_address = '1 Cooperative Rd, Tiruchirappalli, Tamil Nadu 620001'
         setting.seller_state_code = '33'

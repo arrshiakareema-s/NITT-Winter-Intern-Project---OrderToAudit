@@ -2,13 +2,25 @@
 Money utilities - Decimal-only arithmetic with proper rounding.
 """
 
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, ROUND_HALF_UP, InvalidOperation
 from typing import Union
 
 # Precision constants
 QTY_PRECISION = Decimal('0.001')  # 3 decimal places
 RATE_PRECISION = Decimal('0.0001')  # 4 decimal places
 MONEY_PRECISION = Decimal('0.01')  # 2 decimal places
+
+
+def parse_decimal(value, field: str = 'value') -> Decimal:
+    """Parse a Decimal with a readable error message."""
+    if not isinstance(value, Decimal):
+        value = str(value).strip()
+        if value == '':
+            raise ValueError(f"Please enter a number for {field}.")
+    try:
+        return Decimal(value)
+    except InvalidOperation:
+        raise ValueError(f"Invalid number for {field}: {value!r}")
 
 
 def q2(value: Union[Decimal, float, int, str]) -> Decimal:
