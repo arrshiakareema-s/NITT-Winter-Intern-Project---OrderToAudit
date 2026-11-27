@@ -15,7 +15,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from apps.core.permissions import (Role, user_has_role, role_required,
+from apps.core.permissions import (Role, user_has_role, user_has_any_role, role_required,
                                    get_accessible_customers)
 from apps.masters.models import Customer, Product
 from apps.sales.models import Order, OrderLine, Invoice, CreditNote, Payment
@@ -53,7 +53,7 @@ def submit_order(request):
     
     try:
         customer = Customer.objects.get(id=customer_id)
-        if not user_has_role(request.user, [Role.SALESMAN, Role.ADMIN, Role.OWNER]):
+        if not user_has_any_role(request.user, [Role.SALESMAN, Role.ADMIN, Role.OWNER]):
             return HttpResponseForbidden('Permission denied')
         if user_has_role(request.user, Role.SALESMAN) and customer.assigned_salesman != request.user:
             return HttpResponseForbidden('Permission denied')
