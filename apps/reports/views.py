@@ -102,7 +102,9 @@ def purchase_register(request):
 
 @role_required(Role.ACCOUNTANT, Role.OWNER, Role.ADMIN)
 def stock_summary(request):
-    headers, rows = reports.stock_summary_report()
+    from_date = parse_date(request, 'from')
+    to_date = parse_date(request, 'to')
+    headers, rows = reports.stock_summary_report(from_date, to_date)
     export = _handle_export(request, 'Stock Summary', headers, rows, 'stock_summary')
     if export:
         return export
@@ -119,7 +121,11 @@ def stock_ledger(request):
     from apps.masters.models import Item
     items = Item.objects.filter(is_active=True)
     item_id = request.GET.get('item_id', '')
-    headers, rows = reports.stock_ledger_report(int(item_id) if item_id else None)
+    from_date = parse_date(request, 'from')
+    to_date = parse_date(request, 'to')
+    headers, rows = reports.stock_ledger_report(
+        int(item_id) if item_id else None, from_date, to_date,
+    )
     export = _handle_export(request, 'Stock Ledger', headers, rows, 'stock_ledger')
     if export:
         return export

@@ -173,46 +173,78 @@ def purchase_register(from_date=None, to_date=None):
 
 # ---------- Stock summary / ledger ----------
 
-def stock_summary_report():
-    from apps.inventory.selectors import get_stock_balance, get_stock_value
+def stock_summary_report(from_date=None, to_date=None):
     from apps.inventory.models import StockMovement
     from apps.masters.models import Item
-    from django.db.models import Sum
     
-    headers = ['Item', 'Type', 'UOM', 'Opening', 'Receipts', 'Issues', 'Adjustments', 'Closing', 'Value']
+    EXCLUDED = [StockMovement.MovementType.ADJUSTMENT, StockMovement.MovementType.REVERSAL]
+    
+    headers = ['Item', 'Type', 'UOM', 'Opening', 'Receipts', 'Issues',
+               'Adjustments', 'Closing', 'Value', 'Check']
     rows = []
     
     for item in Item.objects.filter(is_active=True).select_related('stock_uom'):
-        moves = StockMovement.objects.filter(item=item)
-        opening = moves.filter(movement_type=StockMovement.MovementType.OPENING).aggregate(t=Sum('qty'))['t'] or Decimal('0')
-        receipts = moves.filter(movement_type=StockMovement.MovementType.PURCHASE).aggregate(t=Sum('qty'))['t'] or Decimal('0')
-        issues = moves.filter(movement_type=StockMovement.MovementType.PRODUCTION_ISSUE).aggregate(t=Sum('qty'))['t'] or Decimal('0')
-        adjustments = moves.filter(movement_type=StockMovement.MovementType.ADJUSTMENT).aggregate(t=Sum('qty'))['t'] or Decimal('0')
-        closing = get_stock_balance(item)
-        value = get_stock_value(item)
-        rows.append([item.code, item.type, item.stock_uom.code, opening, receipts, issues, adjustments, closing, value])
+        upto = StockMovement.objects.filter(item=item)
+        if to_date:
+            upto = upto.filter(date__lte=to_date)
+        
+        period = upto
+        if from_date:
+            period = period.filter(date__gte=from_date)
+        
+        opening = Decimal('0')
+        if from_date:
+            opening = upto.filter(date__lt=from_date).aggregate(t=Sum('qty'))['t'] or Decimal('0')
+        
+        receipts = period.exclude(movement_type__in=EXCLUDED).filter(qty__gt=0).aggregate(t=Sum('qty'))['t'] or Decimal('0')
+        issues = period.exclude(movement_type__in=EXCLUDED).filter(qty__lt=0).aggregate(t=Sum('qty'))['t'] or Decimal('0')
+        issues = -issues  # shown as positive numbers
+        adjustments = period.filter(movement_type__in=EXCLUDED).aggregate(t=Sum('qty'))['t'] or Decimal('0')
+        
+        closing = upto.aggregate(t=Sum('qty'))['t'] or Decimal('0')
+        value = upto.aggregate(t=Sum('value'))['t'] or Decimal('0')
+        
+        # Identity: opening + receipts - issues +/- adjustments = closing
+        check = opening + receipts - issues + adjustments - closing
+        
+        rows.append([item.code, item.type, item.stock_uom.code,
+                     opening, receipts, issues, adjustments, closing, value, check])
     
     return headers, rows
 
 
-def stock_ledger_report(item_id=None):
+def stock_ledger_report(item_id=None, from_date=None, to_date=None):
+    from apps.inventory.models import StockMovement
     from apps.masters.models import Item
-    from apps.inventory.selectors import get_stock_ledger
     
     if not item_id:
         return ['Item', 'Date', 'Type', 'Qty In', 'Qty Out', 'Running Balance', 'Value', 'Source'], []
     
     item = Item.objects.get(pk=item_id)
-    ledger = get_stock_ledger(item)
+    qs = StockMovement.objects.filter(item=item).select_related('created_by')
+    if from_date:
+        qs = qs.filter(date__gte=from_date)
+    if to_date:
+        qs = qs.filter(date__lte=to_date)
+    qs = qs.order_by('date', 'created_at', 'id')
+    
+    opening = Decimal('0')
+    if from_date:
+        opening = StockMovement.objects.filter(item=item, date__lt=from_date).aggregate(
+            t=Sum('qty'))['t'] or Decimal('0')
     
     headers = ['Date', 'Type', 'Qty In', 'Qty Out', 'Running Balance', 'Value', 'Source', 'Created By']
     rows = []
-    for entry in ledger:
-        mv = entry['movement']
+    if opening != 0:
+        rows.append(['', 'Opening balance', opening, Decimal('0'), opening, '', '', ''])
+    
+    running = opening
+    for mv in qs:
+        running += mv.qty
         qty_in = mv.qty if mv.qty > 0 else Decimal('0')
         qty_out = abs(mv.qty) if mv.qty < 0 else Decimal('0')
         rows.append([mv.date, mv.get_movement_type_display(), qty_in, qty_out,
-                     entry['running_balance'], mv.value,
+                     running, mv.value,
                      f"{mv.get_source_type_display()}#{mv.source_id}", mv.created_by.username])
     return headers, rows
 
@@ -227,17 +259,28 @@ def production_report(from_date=None, to_date=None):
     if to_date:
         runs = runs.filter(date__lte=to_date)
     
-    headers = ['Run', 'Date', 'Product', 'Expected Output', 'Good Output', 'Rejected',
-               'Yield Var %', 'Flagged', 'Material Lines (Item: planned/actual/wastage/var%)']
+    headers = ['Run', 'Date', 'Product', 'Item', 'Planned', 'Actual', 'Wastage',
+               'Variance %', 'Flag', 'Expected output', 'Good output', 'Rejected',
+               'Yield variance %', 'Yield flag']
     rows = []
     for run in runs:
-        line_desc = '; '.join(
-            f"{l.item.code}: {l.planned_qty}/{l.actual_qty}/{l.wastage_qty}/{l.variance_pct}%"
-            for l in run.lines.all()
-        )
-        rows.append([run.code, run.date, run.product.item.name, run.expected_output,
-                     run.good_output, run.rejected_output, run.get_yield_variance_pct(),
-                     'YES' if (run.is_flagged or run.has_flagged_lines) else 'no', line_desc])
+        yield_var = run.get_yield_variance_pct()
+        yield_flagged = 'YES' if run.is_flagged else 'no'
+        for line in run.lines.all():
+            rows.append([
+                run.code, run.date, run.product.item.name,
+                f"{line.item.code} - {line.item.name}",
+                line.planned_qty, line.actual_qty, line.wastage_qty,
+                line.variance_pct,
+                'YES' if line.flagged else 'no',
+                run.expected_output, run.good_output, run.rejected_output,
+                yield_var, yield_flagged,
+            ])
+        if not run.lines.exists():
+            rows.append([run.code, run.date, run.product.item.name, '',
+                         0, 0, 0, 0, 'no',
+                         run.expected_output, run.good_output, run.rejected_output,
+                         yield_var, yield_flagged])
     return headers, rows
 
 
