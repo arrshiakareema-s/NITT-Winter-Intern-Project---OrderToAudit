@@ -1,0 +1,382 @@
+"""
+Sales views: salesman order entry (mobile), admin inbox/approval,
+invoices, dispatch, payments, credit notes.
+"""
+
+import json
+import uuid
+from decimal import Decimal
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
+from django.shortcuts import render, redirect, get_object_or_404
+from django.urls import reverse
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+
+from apps.core.permissions import (Role, user_has_role, role_required,
+                                   get_accessible_customers)
+from apps.masters.models import Customer, Product
+from apps.sales.models import Order, OrderLine, Invoice, CreditNote, Payment
+from apps.sales import services as sales_services
+from apps.sales.tax import compute_tax_preview
+from apps.inventory.selectors import get_stock_balance, get_available_to_promise
+
+
+# ---------- Salesman mobile screens ----------
+
+@login_required
+def my_orders(request):
+    """Salesman's own orders with colour-coded status."""
+    orders = Order.objects.filter(salesman=request.user).prefetch_related('lines__product__item')
+    return render(request, 'sales/my_orders.html', {'orders': orders})
+
+
+@login_required
+def new_order(request):
+    """Mobile order entry: pick customer, products with steppers."""
+    customers = get_accessible_customers(request.user)
+    products = Product.objects.filter(is_active=True).select_related('item')
+    return render(request, 'sales/new_order.html', {
+        'customers': customers,
+        'products': products,
+    })
+
+
+@login_required
+@require_POST
+def submit_order(request):
+    """Submit an order (idempotent via client_uuid)."""
+    customer_id = request.POST.get('customer_id')
+    lines_json = request.POST.get('lines')
+    
+    try:
+        customer = Customer.objects.get(id=customer_id)
+        if not user_has_role(request.user, [Role.SALESMAN, Role.ADMIN, Role.OWNER]):
+            return HttpResponseForbidden('Permission denied')
+        if user_has_role(request.user, Role.SALESMAN) and customer.assigned_salesman != request.user:
+            return HttpResponseForbidden('Permission denied')
+        
+        lines_data = json.loads(lines_json or '[]')
+        lines = []
+        for line_data in lines_data:
+            product = Product.objects.get(id=line_data['product_id'])
+            qty = Decimal(str(line_data['qty']))
+            if qty <= 0:
+                continue
+            lines.append({
+                'product': product,
+                'uom': line_data.get('uom', 'PACKET'),
+                'qty': qty,
+                'price': Decimal(str(line_data.get('price', product.default_price))),
+            })
+        
+        if not lines:
+            messages.error(request, 'Order has no items.')
+            return redirect('sales:new_order')
+        
+        client_uuid = uuid.UUID(request.POST.get('client_uuid')) if request.POST.get('client_uuid') else None
+        
+        try:
+            order = sales_services.create_order(
+                customer=customer, salesman=request.user,
+                date=timezone.now().date(), lines=lines,
+                client_uuid=client_uuid, user=request.user,
+            )
+        except sales_services.OrderAlreadyExistsError:
+            existing = Order.objects.get(client_uuid=client_uuid)
+            messages.info(request, f'Order {existing.order_no} was already submitted.')
+            return redirect('sales:order_detail', pk=existing.id)
+        
+        messages.success(request, f'Order {order.order_no} submitted.')
+        return redirect('sales:order_detail', pk=order.id)
+    except (Customer.DoesNotExist, Product.DoesNotExist, ValueError, json.JSONDecodeError) as e:
+        messages.error(request, f'Invalid order data: {e}')
+        return redirect('sales:new_order')
+
+
+@login_required
+def customer_sales(request):
+    """Customer-wise sales for the month (salesman view)."""
+    customers = get_accessible_customers(request.user)
+    month_start = timezone.now().date().replace(day=1)
+    data = []
+    for customer in customers:
+        invoices = customer.invoices.filter(date__gte=month_start, status=Invoice.Status.POSTED)
+        total = sum((inv.total for inv in invoices), Decimal('0'))
+        qty = sum((line.qty for inv in invoices for line in inv.lines.all()), Decimal('0'))
+        data.append({'customer': customer, 'total': total, 'qty': qty, 'invoices': invoices.count()})
+    return render(request, 'sales/customer_sales.html', {'data': data})
+
+
+# ---------- Admin screens ----------
+
+@role_required(Role.ADMIN, Role.OWNER)
+def order_inbox(request):
+    """Admin order inbox with filters."""
+    status = request.GET.get('status', '')
+    orders = Order.objects.select_related('customer', 'salesman').prefetch_related('lines__product__item')
+    if status:
+        orders = orders.filter(status=status)
+    return render(request, 'sales/order_inbox.html', {
+        'orders': orders,
+        'status': status,
+        'statuses': Order.Status.choices,
+    })
+
+
+@role_required(Role.ADMIN, Role.OWNER)
+def order_detail(request, pk):
+    """Order detail with stock check and approve actions."""
+    order = get_object_or_404(Order, pk=pk)
+    lines_with_stock = []
+    for line in order.lines.all():
+        on_hand = get_stock_balance(line.product.item)
+        reserved = get_reserved_qty(line.product)
+        available = get_available_to_promise(line.product)
+        shortage = line.qty_in_packets - available
+        lines_with_stock.append({
+            'line': line,
+            'on_hand': on_hand,
+            'reserved': reserved,
+            'available': available,
+            'shortage': shortage if shortage > 0 else Decimal('0'),
+        })
+    
+    preview = compute_tax_preview(order.customer, order.get_total_value())
+    
+    return render(request, 'sales/order_detail.html', {
+        'order': order,
+        'lines': lines_with_stock,
+        'preview': preview,
+    })
+
+
+def get_reserved_qty(product) -> Decimal:
+    """Quantity reserved on approved/invoiced undispatched orders."""
+    from django.db.models import Sum
+    return OrderLine.objects.filter(
+        order__status__in=[Order.Status.APPROVED, Order.Status.INVOICED],
+        product=product,
+    ).aggregate(total=Sum('approved_qty'))['total'] or Decimal('0')
+
+
+@role_required(Role.ADMIN, Role.OWNER)
+@require_POST
+def approve_order_view(request, pk):
+    order = get_object_or_404(Order, pk=pk)
+    action = request.POST.get('action')
+    
+    try:
+        if action == 'approve':
+            sales_services.approve_order(order, request.user)
+            messages.success(request, f'Order {order.order_no} approved.')
+        elif action == 'approve_available':
+            sales_services.approve_available_only(order, request.user)
+            messages.success(request, f'Order {order.order_no} approved with available quantity.')
+        elif action == 'hold':
+            sales_services.hold_order(order, request.user, request.POST.get('reason', ''))
+            messages.info(request, f'Order {order.order_no} put on hold.')
+        elif action == 'reject':
+            sales_services.reject_order(order, request.user, request.POST.get('reason', ''))
+            messages.warning(request, f'Order {order.order_no} rejected.')
+        else:
+            messages.error(request, 'Unknown action.')
+    except ValueError as e:
+        messages.error(request, str(e))
+    
+    return redirect('sales:order_detail', pk=pk)
+
+
+@role_required(Role.ADMIN, Role.OWNER)
+def invoice_list(request):
+    invoices = Invoice.objects.select_related('customer', 'order').prefetch_related('lines')
+    return render(request, 'sales/invoice_list.html', {'invoices': invoices})
+
+
+@role_required(Role.ADMIN, Role.OWNER)
+def create_invoice_view(request, pk):
+    """Create invoice from approved order."""
+    order = get_object_or_404(Order, pk=pk)
+    try:
+        invoice = sales_services.create_invoice(order, request.user)
+        messages.success(request, f'Invoice {invoice.number} created.')
+        return redirect('sales:invoice_list')
+    except ValueError as e:
+        messages.error(request, str(e))
+        return redirect('sales:order_detail', pk=pk)
+
+
+@role_required(Role.ADMIN, Role.OWNER)
+def invoice_pdf(request, pk):
+    invoice = get_object_or_404(Invoice, pk=pk)
+    try:
+        from apps.sales.pdf import generate_invoice_pdf
+        pdf_bytes = generate_invoice_pdf(invoice)
+        response = HttpResponse(pdf_bytes, content_type='application/pdf')
+        response['Content-Disposition'] = f'inline; filename="{invoice.number}.pdf"'
+        return response
+    except Exception as e:
+        messages.error(request, f'PDF generation failed: {e}')
+        return redirect('sales:invoice_list')
+
+
+@role_required(Role.ADMIN, Role.OWNER)
+def invoice_detail(request, pk):
+    invoice = get_object_or_404(Invoice, pk=pk)
+    share_url = request.build_absolute_uri(reverse('sales:invoice_pdf', args=[invoice.id]))
+    whatsapp_text = f"Invoice {invoice.number} - {invoice.customer.name}: {share_url}"
+    whatsapp_url = f"https://wa.me/?text={whatsapp_text}"
+    return render(request, 'sales/invoice_detail.html', {
+        'invoice': invoice,
+        'share_url': share_url,
+        'whatsapp_url': whatsapp_url,
+    })
+
+
+@role_required(Role.ADMIN, Role.OWNER)
+def dispatch_form(request, pk):
+    invoice = get_object_or_404(Invoice, pk=pk)
+    return render(request, 'sales/dispatch_form.html', {'invoice': invoice})
+
+
+@role_required(Role.ADMIN, Role.OWNER)
+@require_POST
+def create_dispatch_view(request, pk):
+    invoice = get_object_or_404(Invoice, pk=pk)
+    vehicle_no = request.POST.get('vehicle_no', '')
+    try:
+        dispatch = sales_services.create_dispatch(invoice, request.user, vehicle_no=vehicle_no)
+        messages.success(request, f'Dispatch {dispatch.number} posted.')
+    except sales_services.InsufficientStockError as e:
+        messages.error(request, f'Cannot dispatch: {e}')
+    except ValueError as e:
+        messages.error(request, str(e))
+    return redirect('sales:invoice_detail', pk=pk)
+
+
+@role_required(Role.ADMIN, Role.OWNER)
+def payment_entry(request):
+    customers = Customer.objects.filter(is_active=True)
+    invoices = Invoice.objects.filter(status=Invoice.Status.POSTED).select_related('customer')
+    return render(request, 'sales/payment_entry.html', {
+        'customers': customers,
+        'invoices': invoices,
+    })
+
+
+@role_required(Role.ADMIN, Role.OWNER)
+@require_POST
+def create_payment_view(request):
+    customer_id = request.POST.get('customer_id')
+    amount = request.POST.get('amount')
+    mode = request.POST.get('mode', Payment.Mode.UPI)
+    reference = request.POST.get('reference', '')
+    allocations_json = request.POST.get('allocations', '{}')
+    
+    try:
+        customer = Customer.objects.get(id=customer_id)
+        allocations = json.loads(allocations_json)
+        payment = sales_services.create_payment(
+            customer=customer,
+            date=timezone.now().date(),
+            amount=Decimal(amount),
+            user=request.user,
+            mode=mode,
+            reference=reference,
+            allocations=allocations or None,
+        )
+        messages.success(request, f'Payment {payment.number} recorded.')
+    except (Customer.DoesNotExist, ValueError) as e:
+        messages.error(request, str(e))
+    
+    return redirect('sales:payment_entry')
+
+
+@role_required(Role.ADMIN, Role.OWNER, Role.ACCOUNTANT)
+def customer_ledger(request):
+    customers = Customer.objects.filter(is_active=True)
+    data = []
+    for customer in customers:
+        outstanding = sales_services.get_customer_outstanding(customer)
+        ageing = sales_services.get_customer_ageing(customer)
+        data.append({
+            'customer': customer,
+            'outstanding': outstanding,
+            'ageing': ageing,
+            'ageing_safe': {
+                'd0_30': ageing['0-30'],
+                'd31_60': ageing['31-60'],
+                'd61_90': ageing['61-90'],
+                'd90': ageing['90+'],
+            },
+            'invoices': customer.invoices.filter(status=Invoice.Status.POSTED).order_by('date'),
+        })
+    return render(request, 'sales/customer_ledger.html', {'data': data})
+
+
+@role_required(Role.ADMIN, Role.OWNER)
+@require_POST
+def cancel_invoice_view(request, pk):
+    invoice = get_object_or_404(Invoice, pk=pk)
+    reason = request.POST.get('reason', '')
+    return_stock = request.POST.get('return_stock') == 'on'
+    
+    try:
+        credit_note = sales_services.cancel_invoice_with_credit_note(
+            invoice, request.user, reason, return_stock=return_stock,
+        )
+        messages.success(request, f'Credit note {credit_note.number} created; invoice cancelled.')
+    except ValueError as e:
+        messages.error(request, str(e))
+    
+    return redirect('sales:invoice_detail', pk=pk)
+
+
+@role_required(Role.ADMIN, Role.OWNER, Role.ACCOUNTANT)
+def credit_note_list(request):
+    credit_notes = CreditNote.objects.select_related('invoice__customer')
+    return render(request, 'sales/credit_note_list.html', {'credit_notes': credit_notes})
+
+
+@role_required(Role.ADMIN, Role.OWNER, Role.ACCOUNTANT)
+def audit_log_list(request):
+    from apps.core.models import AuditLog
+    logs = AuditLog.objects.select_related('user').order_by('-timestamp')[:200]
+    return render(request, 'sales/audit_log.html', {'logs': logs})
+
+
+# ---------- Offline sync endpoint (PWA) ----------
+
+@login_required
+@require_POST
+def sync_order(request):
+    """Idempotent endpoint for offline outbox sync."""
+    try:
+        data = json.loads(request.body)
+        client_uuid = uuid.UUID(data['client_uuid'])
+        customer = Customer.objects.get(id=data['customer_id'])
+        lines = []
+        for line_data in data['lines']:
+            product = Product.objects.get(id=line_data['product_id'])
+            lines.append({
+                'product': product,
+                'uom': line_data.get('uom', 'PACKET'),
+                'qty': Decimal(str(line_data['qty'])),
+                'price': Decimal(str(line_data['price'])),
+            })
+        
+        try:
+            order = sales_services.create_order(
+                customer=customer, salesman=request.user,
+                date=timezone.now().date(), lines=lines,
+                client_uuid=client_uuid, user=request.user,
+            )
+            return JsonResponse({'ok': True, 'order_no': order.order_no, 'status': order.status})
+        except sales_services.OrderAlreadyExistsError:
+            existing = Order.objects.get(client_uuid=client_uuid)
+            return JsonResponse({'ok': True, 'order_no': existing.order_no, 
+                                 'status': existing.status, 'duplicate': True})
+    except (KeyError, ValueError, Customer.DoesNotExist, Product.DoesNotExist, json.JSONDecodeError) as e:
+        return JsonResponse({'ok': False, 'error': str(e)}, status=400)
