@@ -1,0 +1,35 @@
+services:
+  - type: web
+    name: orderaudit
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /accounts/login/
+    preDeployCommand: >
+      python manage.py migrate --noinput &&
+      python manage.py collectstatic --noinput &&
+      python manage.py seed_benchmark
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DEBUG
+        value: "false"
+      - key: ALLOWED_HOSTS
+        value: "orderaudit.onrender.com,*.onrender.com,localhost,127.0.0.1"
+      - key: CSRF_TRUSTED_ORIGINS
+        value: "https://orderaudit.onrender.com,https://*.onrender.com"
+      - key: BEHIND_PROXY
+        value: "true"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: orderaudit-db
+          property: connectionString
+      - key: PYTHONUNBUFFERED
+        value: "1"
+
+databases:
+  - name: orderaudit-db
+    databaseName: orderaudit
+    user: orderaudit
+    plan: free
+    region: singapore
