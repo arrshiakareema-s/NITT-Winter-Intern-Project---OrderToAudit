@@ -11,11 +11,14 @@ from django.db.models import Sum
 
 def sales_register(from_date=None, to_date=None):
     from apps.sales.models import Invoice
-    qs = Invoice.objects.select_related('customer').filter(status=Invoice.Status.POSTED)
+    # Every invoice dated in the period, whatever its status — cancellations
+    # don't rewrite history; the Status column carries the outcome.
+    qs = Invoice.objects.select_related('customer')
     if from_date:
         qs = qs.filter(date__gte=from_date)
     if to_date:
         qs = qs.filter(date__lte=to_date)
+    qs = qs.order_by('date', 'id')
     
     headers = ['Invoice No', 'Date', 'Customer', 'GSTIN', 'Taxable', 'CGST', 'SGST', 'IGST', 'Total', 'Status']
     rows = [[i.number, i.date, i.customer.name, i.customer.gstin, i.taxable, i.cgst, i.sgst, i.igst, i.total, i.status] for i in qs]
@@ -73,7 +76,10 @@ def product_wise_sales(from_date=None, to_date=None):
 
 def gst_summary(from_date=None, to_date=None):
     from apps.sales.models import Invoice, CreditNote
-    inv_qs = Invoice.objects.filter(status=Invoice.Status.POSTED)
+    # Outward supplies: EVERY invoice dated in the period, whatever its
+    # status (cancellations don't rewrite history). Credit notes are
+    # reported on their own date.
+    inv_qs = Invoice.objects.select_related('customer')
     cn_qs = CreditNote.objects.filter(status=CreditNote.Status.POSTED)
     if from_date:
         inv_qs = inv_qs.filter(date__gte=from_date)
@@ -99,27 +105,49 @@ def gst_summary(from_date=None, to_date=None):
             entry['igst'] += line.igst
             entry['count'] += 1
     
+    rate_rows = [
+        [rate, e['count'], e['taxable'], e['cgst'], e['sgst'], e['igst'],
+         e['cgst'] + e['sgst'] + e['igst']]
+        for rate, e in sorted(rate_map.items())
+    ]
+    
+    # Less: credit notes (own date, all posted), then Net
+    cn_total = cn_qs.aggregate(
+        taxable=Sum('taxable'), cgst=Sum('cgst'), sgst=Sum('sgst'), igst=Sum('igst'),
+    )
+    cn_taxable = -(cn_total['taxable'] or Decimal('0'))
+    cn_cgst = -(cn_total['cgst'] or Decimal('0'))
+    cn_sgst = -(cn_total['sgst'] or Decimal('0'))
+    cn_igst = -(cn_total['igst'] or Decimal('0'))
+    
+    less_row = ['Credit notes', cn_qs.count(), cn_taxable, cn_cgst, cn_sgst,
+                cn_igst, cn_cgst + cn_sgst + cn_igst]
+    
+    net_taxable = sum((r[2] for r in rate_rows), Decimal('0')) + cn_taxable
+    net_cgst = sum((r[3] for r in rate_rows), Decimal('0')) + cn_cgst
+    net_sgst = sum((r[4] for r in rate_rows), Decimal('0')) + cn_sgst
+    net_igst = sum((r[5] for r in rate_rows), Decimal('0')) + cn_igst
+    net_row = ['Net', '', net_taxable, net_cgst, net_sgst, net_igst,
+               net_cgst + net_sgst + net_igst]
+    
     sections['rate_wise'] = {
         'headers': ['GST Rate', 'Invoices Lines', 'Taxable', 'CGST', 'SGST', 'IGST', 'Total Tax'],
-        'rows': [
-            [rate, e['count'], e['taxable'], e['cgst'], e['sgst'], e['igst'],
-             e['cgst'] + e['sgst'] + e['igst']]
-            for rate, e in sorted(rate_map.items())
-        ],
+        'rows': rate_rows + [less_row, net_row],
     }
     
     # B2B invoice list with GSTIN
-    b2b = inv_qs.filter(customer__gstin__gt='').select_related('customer')
+    b2b = inv_qs.filter(customer__gstin__gt='')
     sections['b2b'] = {
-        'headers': ['Invoice No', 'Date', 'Customer', 'GSTIN', 'Taxable', 'CGST', 'SGST', 'IGST', 'Total'],
-        'rows': [[i.number, i.date, i.customer.name, i.customer.gstin, i.taxable, i.cgst, i.sgst, i.igst, i.total] for i in b2b],
+        'headers': ['Invoice No', 'Date', 'Customer', 'GSTIN', 'Taxable', 'CGST', 'SGST', 'IGST', 'Total', 'Status'],
+        'rows': [[i.number, i.date, i.customer.name, i.customer.gstin, i.taxable,
+                  i.cgst, i.sgst, i.igst, i.total, i.status] for i in b2b],
     }
     
     # B2C summary
     b2c = inv_qs.filter(customer__gstin='')
     sections['b2c'] = {
-        'headers': ['Invoice No', 'Date', 'Customer', 'Taxable', 'Total'],
-        'rows': [[i.number, i.date, i.customer.name, i.taxable, i.total] for i in b2c],
+        'headers': ['Invoice No', 'Date', 'Customer', 'Taxable', 'Total', 'Status'],
+        'rows': [[i.number, i.date, i.customer.name, i.taxable, i.total, i.status] for i in b2c],
     }
     
     # HSN-wise summary
