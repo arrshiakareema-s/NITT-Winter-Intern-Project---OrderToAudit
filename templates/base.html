@@ -34,7 +34,7 @@
     {% endif %}
     <span class="spacer"></span>
     <span class="user-tag">{{ user.username }}</span>
-    <form method="post" action="{% url 'logout' %}" class="inline-form">
+    <form method="post" action="{% url 'logout' %}" class="inline-form" onsubmit="if (window.orderAuditOutbox) { window.orderAuditOutbox.clearAll(); }">
       {% csrf_token %}
       <button type="submit" class="btn-link">Logout</button>
     </form>

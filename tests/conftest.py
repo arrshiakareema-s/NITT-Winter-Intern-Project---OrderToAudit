@@ -163,6 +163,12 @@ def seeded(units, items, product, bom, customers, users, setting, benchmark_date
         inv_services.post_opening_stock(item, qty, rate, users['owner'],
                                          date=benchmark_date - datetime.timedelta(days=30))
     
+    # Assign salesmen to customers (as seed_benchmark does)
+    customers['retailer'].assigned_salesman = users['salesman_a']
+    customers['retailer'].save()
+    customers['distributor'].assigned_salesman = users['salesman_b']
+    customers['distributor'].save()
+    
     return {
         'units': units,
         'items': items,

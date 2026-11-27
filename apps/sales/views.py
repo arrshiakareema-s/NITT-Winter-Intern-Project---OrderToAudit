@@ -3,6 +3,7 @@ Sales views: salesman order entry (mobile), admin inbox/approval,
 invoices, dispatch, payments, credit notes.
 """
 
+import decimal
 import json
 import uuid
 from decimal import Decimal
@@ -353,12 +354,31 @@ def audit_log_list(request):
 @require_POST
 def sync_order(request):
     """Idempotent endpoint for offline outbox sync."""
+    if not user_has_any_role(request.user, [Role.SALESMAN, Role.ADMIN, Role.OWNER]):
+        return JsonResponse({'ok': False, 'error': 'Permission denied'}, status=403)
+
     try:
         data = json.loads(request.body)
         client_uuid = uuid.UUID(data['client_uuid'])
         customer = Customer.objects.get(id=data['customer_id'])
+    except (KeyError, ValueError, TypeError, Customer.DoesNotExist, json.JSONDecodeError) as e:
+        return JsonResponse({'ok': False, 'error': str(e)}, status=400)
+
+    # A salesman may only sync orders for their own customers
+    if user_has_role(request.user, Role.SALESMAN) and customer.assigned_salesman != request.user:
+        return JsonResponse({'ok': False, 'error': 'Permission denied'}, status=403)
+
+    # Accept lines as an array (current outbox) or a JSON string (legacy queued items)
+    raw_lines = data.get('lines')
+    if isinstance(raw_lines, str):
+        try:
+            raw_lines = json.loads(raw_lines)
+        except json.JSONDecodeError as e:
+            return JsonResponse({'ok': False, 'error': f'Invalid lines: {e}'}, status=400)
+
+    try:
         lines = []
-        for line_data in data['lines']:
+        for line_data in raw_lines:
             product = Product.objects.get(id=line_data['product_id'])
             lines.append({
                 'product': product,
@@ -366,17 +386,18 @@ def sync_order(request):
                 'qty': Decimal(str(line_data['qty'])),
                 'price': Decimal(str(line_data['price'])),
             })
-        
-        try:
-            order = sales_services.create_order(
-                customer=customer, salesman=request.user,
-                date=timezone.now().date(), lines=lines,
-                client_uuid=client_uuid, user=request.user,
-            )
-            return JsonResponse({'ok': True, 'order_no': order.order_no, 'status': order.status})
-        except sales_services.OrderAlreadyExistsError:
-            existing = Order.objects.get(client_uuid=client_uuid)
-            return JsonResponse({'ok': True, 'order_no': existing.order_no, 
-                                 'status': existing.status, 'duplicate': True})
-    except (KeyError, ValueError, Customer.DoesNotExist, Product.DoesNotExist, json.JSONDecodeError) as e:
-        return JsonResponse({'ok': False, 'error': str(e)}, status=400)
+    except (TypeError, KeyError, ValueError, AttributeError,
+            Product.DoesNotExist, decimal.InvalidOperation) as e:
+        return JsonResponse({'ok': False, 'error': f'Invalid lines: {e}'}, status=400)
+
+    try:
+        order = sales_services.create_order(
+            customer=customer, salesman=request.user,
+            date=timezone.now().date(), lines=lines,
+            client_uuid=client_uuid, user=request.user,
+        )
+        return JsonResponse({'ok': True, 'order_no': order.order_no, 'status': order.status})
+    except sales_services.OrderAlreadyExistsError:
+        existing = Order.objects.get(client_uuid=client_uuid)
+        return JsonResponse({'ok': True, 'order_no': existing.order_no,
+                             'status': existing.status, 'duplicate': True})

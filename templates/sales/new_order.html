@@ -89,7 +89,7 @@ function submitOrder() {
 
   const payload = {
     customer_id: customerId,
-    lines: JSON.stringify(lines),
+    lines: lines,
     client_uuid: crypto.randomUUID ? crypto.randomUUID() : ('xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
       const r = Math.random() * 16 | 0, v = c === 'x' ? r : (r & 0x3 | 0x8);
       return v.toString(16);
@@ -118,7 +118,8 @@ function submitOnline(payload, rawLines) {
   form.appendChild(csrf);
   for (const [k, v] of Object.entries(payload)) {
     const input = document.createElement('input');
-    input.type = 'hidden'; input.name = k; input.value = v;
+    input.type = 'hidden'; input.name = k;
+    input.value = (k === 'lines') ? JSON.stringify(v) : v;
     form.appendChild(input);
   }
   document.body.appendChild(form);

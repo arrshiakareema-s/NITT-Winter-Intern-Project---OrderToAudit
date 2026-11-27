@@ -24,7 +24,20 @@ def manifest(request):
         'display': 'standalone',
         'theme_color': '#2563eb',
         'background_color': '#ffffff',
-        'icons': [],
+        'icons': [
+            {
+                'src': '/static/icons/icon-192.png',
+                'sizes': '192x192',
+                'type': 'image/png',
+                'purpose': 'any',
+            },
+            {
+                'src': '/static/icons/icon-512.png',
+                'sizes': '512x512',
+                'type': 'image/png',
+                'purpose': 'any maskable',
+            },
+        ],
     }
     return JsonResponse(manifest)
 
@@ -67,7 +80,10 @@ self.addEventListener('fetch', (e) => {
   }
 });
 """
-    return HttpResponse(sw, content_type='application/javascript')
+    response = HttpResponse(sw, content_type='application/javascript')
+    # Let the worker registered from /pwa/sw.js control the whole origin
+    response['Service-Worker-Allowed'] = '/'
+    return response
 
 
 @login_required
