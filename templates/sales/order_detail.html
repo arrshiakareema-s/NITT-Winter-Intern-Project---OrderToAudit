@@ -58,6 +58,35 @@
 </div>
 
 {% if order.status == 'SUBMITTED' or order.status == 'ON_HOLD' %}
+{% if is_admin %}
+<div class="card">
+  <h2>Edit Lines</h2>
+  <form method="post" action="{% url 'sales:edit_order_lines' order.id %}">
+    {% csrf_token %}
+    {% for entry in lines %}
+    <div class="form-row" style="margin-bottom:8px">
+      <div style="flex:2">
+        <label>{{ entry.line.product.item.name }}</label>
+        <span class="small muted">entered UOM: {{ entry.line.uom }}</span>
+      </div>
+      <div>
+        <input type="number" name="line_{{ entry.line.id }}_qty" step="0.001" min="0"
+               value="{{ entry.line.qty }}" placeholder="Qty (0 removes)">
+      </div>
+      <div>
+        <input type="number" name="line_{{ entry.line.id }}_price" step="0.01" min="0"
+               value="{{ entry.line.price }}" placeholder="Price ₹">
+      </div>
+    </div>
+    {% endfor %}
+    <button type="submit" class="btn" style="margin-top:8px">Save Edits</button>
+  </form>
+  <p class="small muted">Allowed only before approval. Setting qty to 0 removes the line.</p>
+</div>
+{% endif %}
+{% endif %}
+
+{% if order.status == 'SUBMITTED' or order.status == 'ON_HOLD' %}
 <div class="card">
   <h2>Actions</h2>
   <div class="actions">

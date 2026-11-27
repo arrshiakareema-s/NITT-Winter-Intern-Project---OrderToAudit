@@ -72,6 +72,54 @@ def create_order(customer, salesman, date, lines: list, client_uuid=None, user=N
 
 
 @transaction.atomic
+def update_order_lines(order: Order, user, edits: dict) -> Order:
+    """
+    Admin edit of line quantities/prices before approval.
+    edits = {line_id: {'qty': Decimal, 'price': Decimal}}
+    Allowed only in SUBMITTED or ON_HOLD. qty == 0 removes the line;
+    removing all lines is refused.
+    """
+    if order.status not in [Order.Status.SUBMITTED, Order.Status.ON_HOLD]:
+        raise ValueError(f"Order {order.order_no} cannot be edited from status {order.status}")
+    
+    before = {
+        str(line.id): {'qty': str(line.qty), 'price': str(line.price)}
+        for line in order.lines.all()
+    }
+    lines_by_id = {str(line.id): line for line in order.lines.all()}
+    
+    remove_ids = set()
+    for raw_line_id, values in edits.items():
+        line = lines_by_id.get(str(raw_line_id))
+        if line is None:
+            raise ValueError(f"Line {raw_line_id} is not part of this order")
+        if 'qty' in values:
+            qty = q3(values['qty'])
+            if qty <= 0:
+                remove_ids.add(str(line.id))
+                continue
+            line.qty = qty
+        if 'price' in values:
+            line.price = q2(values['price'])
+        line.save()
+    
+    if remove_ids:
+        if len(remove_ids) >= order.lines.count():
+            raise ValueError('Cannot remove all lines from an order')
+        order.lines.filter(id__in=[int(i) for i in remove_ids]).delete()
+    
+    if not order.lines.exists():
+        raise ValueError('Cannot remove all lines from an order')
+    
+    after = {
+        str(line.id): {'qty': str(line.qty), 'price': str(line.price)}
+        for line in order.lines.all()
+    }
+    log_audit(user, 'Order', order.id, 'UPDATE', before=before, after=after)
+    return order
+
+
+@transaction.atomic
 def approve_order(order: Order, user, lines_approval: dict = None) -> Order:
     """
     Approve an order. Sets approved_qty on lines.

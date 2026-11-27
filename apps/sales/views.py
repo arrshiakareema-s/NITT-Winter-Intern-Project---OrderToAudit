@@ -165,6 +165,33 @@ def get_reserved_qty(product) -> Decimal:
 
 @role_required(Role.ADMIN, Role.OWNER)
 @require_POST
+def edit_order_lines_view(request, pk):
+    """Edit line quantities/prices before approval."""
+    order = get_object_or_404(Order, pk=pk)
+    edits = {}
+    for key, value in request.POST.items():
+        if not value.strip():
+            continue
+        if key.startswith('line_') and key.endswith('_qty'):
+            edits.setdefault(key[5:-4], {})['qty'] = value
+        elif key.startswith('line_') and key.endswith('_price'):
+            edits.setdefault(key[5:-6], {})['price'] = value
+    
+    try:
+        parsed = {
+            lid: {k: Decimal(v) for k, v in fields.items()}
+            for lid, fields in edits.items()
+        }
+        sales_services.update_order_lines(order, request.user, parsed)
+        messages.success(request, f'Order {order.order_no} lines updated.')
+    except (ValueError, decimal.InvalidOperation) as e:
+        messages.error(request, f'Could not update order: {e}')
+    
+    return redirect('sales:order_detail', pk=pk)
+
+
+@role_required(Role.ADMIN, Role.OWNER)
+@require_POST
 def approve_order_view(request, pk):
     order = get_object_or_404(Order, pk=pk)
     action = request.POST.get('action')
