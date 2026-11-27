@@ -266,6 +266,9 @@ def invoice_detail(request, pk):
 @role_required(Role.ADMIN, Role.OWNER)
 def dispatch_form(request, pk):
     invoice = get_object_or_404(Invoice, pk=pk)
+    if invoice.dispatches.exists():
+        messages.error(request, f"Invoice {invoice.number} is already dispatched.")
+        return redirect('sales:invoice_detail', pk=pk)
     return render(request, 'sales/dispatch_form.html', {'invoice': invoice})
 
 

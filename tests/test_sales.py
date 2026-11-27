@@ -95,6 +95,7 @@ class TestStockCheck:
                                                    date=benchmark_date, vehicle_no='TN45AB1234')
         
         assert get_stock_balance(data['items']['FG-MURUKKU']) == Decimal('20')
+        order.refresh_from_db()
         assert order.status == Order.Status.DISPATCHED
         assert dispatch.number.startswith('DSP/')
         

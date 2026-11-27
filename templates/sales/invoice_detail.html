@@ -18,7 +18,7 @@
     <div class="actions">
       <a href="{% url 'sales:invoice_pdf' invoice.id %}" class="btn">Download PDF</a>
       <a href="{{ whatsapp_url }}" target="_blank" class="btn btn-success">Share via WhatsApp</a>
-      {% if invoice.status == 'POSTED' %}
+      {% if invoice.status == 'POSTED' and not invoice.dispatches.exists %}
         <a href="{% url 'sales:dispatch_form' invoice.id %}" class="btn btn-warning">Dispatch</a>
       {% endif %}
     </div>

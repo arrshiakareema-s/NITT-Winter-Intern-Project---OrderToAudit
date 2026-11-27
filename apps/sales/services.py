@@ -313,13 +313,19 @@ def create_invoice(order: Order, user, date=None) -> Invoice:
 def create_dispatch(invoice: Invoice, user, date=None, vehicle_no: str = '') -> Dispatch:
     """
     Create dispatch against an invoice. Moves stock (FG at WAC).
-    Blocked if it would make stock negative.
+    Blocked if it would make stock negative, and an invoice can be
+    dispatched only once.
     """
     if invoice.status != Invoice.Status.POSTED:
         raise ValueError(f"Invoice {invoice.number} is not POSTED")
     
     if date is None:
         date = timezone.now().date()
+    
+    # Lock the invoice row and re-check: no double dispatch
+    invoice = Invoice.objects.select_for_update().get(pk=invoice.pk)
+    if invoice.dispatches.exists():
+        raise ValueError(f"Invoice {invoice.number} is already dispatched")
     
     # Check stock availability first
     for line in invoice.lines.all():
