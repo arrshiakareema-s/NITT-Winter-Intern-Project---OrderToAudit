@@ -20,5 +20,6 @@ RUN pip install --upgrade pip && pip install .
 
 EXPOSE 8000
 
-# Render sets PORT; gunicorn serves the WSGI app behind the TLS proxy
-CMD ["sh", "-c", "gunicorn config.wsgi --bind 0.0.0.0:${PORT:-8000} --workers 2 --threads 4 --timeout 120"]
+# Render sets PORT. Release steps run here because the free tier has no
+# preDeployCommand — all three are idempotent, so cold-start reruns are safe.
+CMD ["sh", "-c", "python manage.py migrate --noinput && python manage.py collectstatic --noinput && python manage.py seed_benchmark && gunicorn config.wsgi --bind 0.0.0.0:${PORT:-8000} --workers 2 --threads 4 --timeout 120"]
