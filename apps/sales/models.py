@@ -55,8 +55,12 @@ class Order(models.Model):
     def get_total_value(self) -> Decimal:
         from apps.core.money import q2, multiply_qty_rate
         total = Decimal('0')
+        approved_statuses = [self.Status.APPROVED, self.Status.INVOICED, self.Status.DISPATCHED]
         for line in self.lines.all():
-            qty = line.approved_qty if line.approved_qty > 0 else line.qty
+            if self.status in approved_statuses:
+                qty = line.approved_qty  # strict once approved (may be 0)
+            else:
+                qty = line.qty_in_packets
             total += multiply_qty_rate(qty, line.price)
         return q2(total)
     
@@ -94,9 +98,10 @@ class OrderLine(models.Model):
         return self.qty
     
     @property
-    def approved_qty_in_packets(self) -> Decimal:
-        if self.approved_qty > 0:
-            return self.approved_qty
+    def approved_qty_in_packets(self):
+        approved_statuses = [Order.Status.APPROVED, Order.Status.INVOICED, Order.Status.DISPATCHED]
+        if self.order.status in approved_statuses:
+            return self.approved_qty  # strict once approved (may be 0)
         return self.qty_in_packets
     
     def get_available_shortage(self) -> Decimal:

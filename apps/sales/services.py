@@ -267,7 +267,7 @@ def create_invoice(order: Order, user, date=None) -> Invoice:
     
     lines_tax = []
     for line in order.lines.all():
-        qty = line.approved_qty if line.approved_qty > 0 else line.qty_in_packets
+        qty = line.approved_qty
         if qty <= 0:
             continue
         
@@ -286,6 +286,9 @@ def create_invoice(order: Order, user, date=None) -> Invoice:
             sgst=tax['sgst'],
             igst=tax['igst'],
         )
+    
+    if not lines_tax:
+        raise ValueError('Nothing approved to invoice')
     
     totals = compute_invoice_totals(lines_tax)
     invoice.taxable = totals['taxable']
