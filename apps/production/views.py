@@ -1,0 +1,272 @@
+"""
+Production views: runs, issues, completion, overheads, purchases.
+"""
+
+import json
+from decimal import Decimal
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.shortcuts import render, redirect, get_object_or_404
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+
+from apps.core.permissions import Role, role_required
+from apps.masters.models import Item, Product, Bom
+from apps.production.models import ProductionRun, RunOverhead, MonthlyOverhead
+from apps.production import services as production_services
+from apps.purchasing import services as purchasing_services
+from apps.purchasing.models import Purchase
+from apps.inventory.selectors import get_stock_summary
+from apps.masters.models import Unit
+
+
+@role_required(Role.PRODUCTION, Role.ADMIN, Role.OWNER)
+def run_list(request):
+    runs = ProductionRun.objects.select_related('product', 'bom').prefetch_related('lines')
+    return render(request, 'production/run_list.html', {'runs': runs})
+
+
+@role_required(Role.PRODUCTION, Role.ADMIN, Role.OWNER)
+def run_detail(request, pk):
+    run = get_object_or_404(ProductionRun, pk=pk)
+    lines = run.lines.select_related('item').all()
+    return render(request, 'production/run_detail.html', {'run': run, 'lines': lines})
+
+
+@role_required(Role.PRODUCTION, Role.OWNER)
+def new_run(request):
+    products = Product.objects.filter(is_active=True).select_related('item')
+    return render(request, 'production/new_run.html', {'products': products})
+
+
+@role_required(Role.PRODUCTION, Role.OWNER)
+@require_POST
+def create_run_view(request):
+    product_id = request.POST.get('product_id')
+    bom_id = request.POST.get('bom_id')
+    batches = request.POST.get('batches', '1')
+    
+    try:
+        product = Product.objects.get(id=product_id)
+        if bom_id:
+            bom = Bom.objects.get(id=bom_id)
+        else:
+            bom = product.boms.filter(is_active=True).order_by('-version').first()
+        if not bom:
+            messages.error(request, 'No active BOM for this product.')
+            return redirect('production:new_run')
+        
+        run = production_services.create_run(
+            product=product, bom=bom, user=request.user,
+            batches=Decimal(batches),
+        )
+        messages.success(request, f'Run {run.code} created.')
+        return redirect('production:run_detail', pk=run.id)
+    except (Product.DoesNotExist, Bom.DoesNotExist, ValueError) as e:
+        messages.error(request, str(e))
+        return redirect('production:new_run')
+
+
+@role_required(Role.PRODUCTION, Role.OWNER)
+@require_POST
+def start_run_view(request, pk):
+    run = get_object_or_404(ProductionRun, pk=pk)
+    try:
+        production_services.start_run(run, request.user)
+        messages.success(request, f'Run {run.code} started.')
+    except ValueError as e:
+        messages.error(request, str(e))
+    return redirect('production:run_detail', pk=pk)
+
+
+@role_required(Role.PRODUCTION, Role.OWNER)
+def issue_form(request, pk):
+    run = get_object_or_404(ProductionRun, pk=pk)
+    lines = run.lines.select_related('item', 'item__stock_uom').all()
+    return render(request, 'production/issue_form.html', {'run': run, 'lines': lines})
+
+
+@role_required(Role.PRODUCTION, Role.OWNER)
+@require_POST
+def issue_materials_view(request, pk):
+    run = get_object_or_404(ProductionRun, pk=pk)
+    
+    actual_qty_by_item = {}
+    for key, value in request.POST.items():
+        if key.startswith('actual_'):
+            item_id = int(key.split('_')[1])
+            actual_qty_by_item[item_id] = Decimal(value)
+    
+    try:
+        production_services.issue_materials(run, request.user, actual_qty_by_item)
+        messages.success(request, f'Materials issued for run {run.code}.')
+    except Exception as e:
+        messages.error(request, str(e))
+    
+    return redirect('production:run_detail', pk=pk)
+
+
+@role_required(Role.PRODUCTION, Role.OWNER)
+def complete_form(request, pk):
+    run = get_object_or_404(ProductionRun, pk=pk)
+    lines = run.lines.select_related('item').all()
+    return render(request, 'production/complete_form.html', {'run': run, 'lines': lines})
+
+
+@role_required(Role.PRODUCTION, Role.OWNER)
+@require_POST
+def complete_run_view(request, pk):
+    run = get_object_or_404(ProductionRun, pk=pk)
+    
+    good_output = Decimal(request.POST.get('good_output', '0'))
+    rejected_output = Decimal(request.POST.get('rejected_output', '0'))
+    
+    actual_qty_by_item = {}
+    wastage_by_item = {}
+    for key, value in request.POST.items():
+        if key.startswith('actual_'):
+            item_id = int(key.split('_')[1])
+            actual_qty_by_item[item_id] = Decimal(value)
+        elif key.startswith('wastage_'):
+            item_id = int(key.split('_')[1])
+            wastage_by_item[item_id] = Decimal(value)
+    
+    overheads = []
+    overhead_kinds = [k[0] for k in RunOverhead.Kind.choices]
+    for kind in overhead_kinds:
+        amount = request.POST.get(f'overhead_{kind}', '')
+        if amount:
+            overheads.append({'kind': kind, 'amount': Decimal(amount)})
+    
+    try:
+        production_services.complete_run(
+            run, request.user,
+            good_output=good_output,
+            rejected_output=rejected_output,
+            actual_qty_by_item=actual_qty_by_item,
+            overheads=overheads,
+            wastage_by_item=wastage_by_item,
+        )
+        messages.success(request, f'Run {run.code} completed. Cost per packet: ₹{run.get_cost_per_packet()}')
+    except Exception as e:
+        messages.error(request, str(e))
+    
+    return redirect('production:run_detail', pk=pk)
+
+
+# ---------- Purchases ----------
+
+@role_required(Role.PRODUCTION, Role.ADMIN, Role.OWNER)
+def purchase_list(request):
+    purchases = Purchase.objects.select_related('supplier').prefetch_related('lines__item')
+    return render(request, 'production/purchase_list.html', {'purchases': purchases})
+
+
+@role_required(Role.PRODUCTION, Role.OWNER)
+def purchase_entry(request):
+    from apps.masters.models import Supplier
+    suppliers = Supplier.objects.filter(is_active=True)
+    items = Item.objects.filter(type__in=[Item.Type.RAW, Item.Type.PACK], is_active=True).select_related('stock_uom')
+    return render(request, 'production/purchase_entry.html', {
+        'suppliers': suppliers,
+        'items': items,
+    })
+
+
+@role_required(Role.PRODUCTION, Role.OWNER)
+@require_POST
+def create_purchase_view(request):
+    from apps.masters.models import Supplier
+    supplier_id = request.POST.get('supplier_id')
+    bill_no = request.POST.get('bill_no', '')
+    
+    lines = []
+    for key, value in request.POST.items():
+        if key.startswith('qty_'):
+            idx = key.split('_')[1]
+            item_id = request.POST.get(f'item_{idx}')
+            qty = request.POST.get(f'qty_{idx}')
+            rate = request.POST.get(f'rate_{idx}')
+            if item_id and qty and rate:
+                try:
+                    item = Item.objects.get(id=item_id)
+                    lines.append({
+                        'item': item,
+                        'qty': Decimal(qty),
+                        'uom': item.stock_uom,
+                        'rate': Decimal(rate),
+                    })
+                except (Item.DoesNotExist, ValueError):
+                    continue
+    
+    try:
+        supplier = Supplier.objects.get(id=supplier_id)
+        if not lines:
+            messages.error(request, 'No purchase lines entered.')
+            return redirect('production:purchase_entry')
+        
+        purchase = purchasing_services.create_purchase(
+            supplier=supplier, date=timezone.now().date(),
+            user=request.user, lines=lines, bill_no=bill_no,
+        )
+        messages.success(request, f'Purchase {purchase.number} posted to stock.')
+    except (Supplier.DoesNotExist, Exception) as e:
+        messages.error(request, str(e))
+    
+    return redirect('production:purchase_list')
+
+
+# ---------- Stock screens ----------
+
+@role_required(Role.PRODUCTION, Role.ADMIN, Role.OWNER)
+def stock_view(request):
+    summary = get_stock_summary()
+    return render(request, 'production/stock.html', {'summary': summary})
+
+
+@role_required(Role.PRODUCTION, Role.OWNER)
+@require_POST
+def stock_adjustment_view(request):
+    from apps.inventory import services as inv_services
+    item_id = request.POST.get('item_id')
+    qty = request.POST.get('qty')
+    reason = request.POST.get('reason', '')
+    
+    try:
+        item = Item.objects.get(id=item_id)
+        inv_services.post_adjustment(item, Decimal(qty), request.user, reason=reason)
+        messages.success(request, f'Adjustment posted for {item.code}.')
+    except (Item.DoesNotExist, ValueError) as e:
+        messages.error(request, str(e))
+    
+    return redirect('production:stock')
+
+
+@role_required(Role.PRODUCTION, Role.ADMIN, Role.OWNER, Role.ACCOUNTANT)
+def overhead_entry(request):
+    month = timezone.now().date().replace(day=1)
+    overheads = MonthlyOverhead.objects.all()[:20]
+    return render(request, 'production/overhead_entry.html', {
+        'month': month,
+        'monthly_overheads': overheads,
+        'kinds': RunOverhead.Kind.choices,
+    })
+
+
+@role_required(Role.PRODUCTION, Role.OWNER)
+@require_POST
+def create_monthly_overhead_view(request):
+    from apps.costing import services as costing_services
+    month_str = request.POST.get('month')
+    kind = request.POST.get('kind')
+    amount = request.POST.get('amount')
+    
+    try:
+        month = timezone.datetime.strptime(month_str, '%Y-%m-%d').date()
+        costing_services.add_monthly_overhead(month, kind, Decimal(amount), request.user)
+        messages.success(request, 'Monthly overhead added.')
+    except ValueError as e:
+        messages.error(request, str(e))
+    
+    return redirect('production:overhead_entry')
