@@ -93,16 +93,25 @@ WAC(item)     = value / balance            (rounded to 4 dp, rate precision)
   at issue time. Purchase price changes are smoothed; no lot tracking.
   (FIFO alternative: flour 40 kg @ ₹42 = ₹1,680 → run cost ₹5,810, ≈₹30.90/
   packet — explained in README.)
-- **Run material cost** = Σ actual_qty × valued rate, **wastage included**
-  (it is real cost).
-- **Run overhead** = direct overheads on the run + share of the month's pool
-  (`MonthlyOverhead`) pro rata to each run's expected output weight in kg.
+- **Run material cost comes from the ledger issue values** — the sum of the
+  run's RAW/PACK issue movements (issues negative, reversals positive), never
+  `actual_qty × today's WAC`. A later purchase cannot change an old run's
+  cost, and consuming an item to zero keeps the right value. The
+  `PRODUCTION_OUTPUT` movement posts this material cost directly as the FG
+  value (no per-packet rounding, so 4,055.00 stays 4,055.00).
+- **FG ledger carries material plus direct overhead.** `complete_run` and
+  `add_run_overhead` true the run's FG ledger value up to
+  `material + direct overhead` with an idempotent value-only adjustment. The
+  monthly pool (`MonthlyOverhead`) is allocated pro rata to each run's
+  expected output weight in kg **in the costing report only** and is NOT
+  posted to the ledger.
 - **Cost per packet = (materials + overheads) / good packets** (188, not 200).
   Margin = selling price (pre-tax) − cost per packet. Standard cost per packet
   = BOM at current WAC / expected yield, shown beside actual cost.
-- FG ledger impact: `PRODUCTION_OUTPUT` posts good packets at material cost;
-  overheads post as value-only `COST_ADJUSTMENT` (qty 0) on the FG item, so FG
-  valuation includes labour and power.
+- Editing a completed run stays COMPLETED: consumption deltas post only the
+  difference vs `posted_qty`, output corrections post a value-0 quantity
+  movement, and the FG value true-up runs afterwards (reason + audit entry
+  required).
 
 ## 6. GST rounding rule
 
@@ -124,7 +133,17 @@ WAC(item)     = value / balance            (rounded to 4 dp, rate precision)
   BOMs, prices, purchases and all stock movements — via the model/services
   layer, not the DB.
 - Posted invoices are never deleted; cancellation creates a credit note
-  (optionally returning stock).
+  (optionally returning stock, one return movement per invoice line), the
+  order is CANCELLED so its stock reservation is released, and payments
+  already made become customer credit that can be applied to open invoices.
+- An invoice can be dispatched only once (row lock + check), and every issue
+  posting locks the item row and requires both the current balance and the
+  as-of-date balance to stay non-negative.
+- Outward-supply reports include every invoice dated in the period whatever
+  its status — cancellations don't rewrite history; credit notes report on
+  their own date (Less/Net rows in the GST summary).
+- Client-supplied prices are ignored: the price always resolves server-side
+  from the active `CustomerPrice` override or the product's `default_price`.
 - Role access enforced in a single `permissions.py` decorator and queryset
   scoping — never by hiding menu items alone. One test per role asserts
   403/200 behaviour.

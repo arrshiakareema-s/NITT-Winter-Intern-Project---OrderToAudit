@@ -8,9 +8,13 @@ reasonable option was chosen and documented here.
   moving weighted average cost computed from ledger value ÷ ledger quantity at
   the time of each issue. FG uses weighted average of run output value plus
   cost adjustments.
+- **Run material cost is the sum of the run's ledger issue values** (never
+  `actual × today's WAC`).
 - **Overhead allocation.** Direct overheads are entered against a run. The
   monthly pool (`MonthlyOverhead`) is allocated pro rata to each run's
-  expected output weight in kg (`expected_output × pack_size_g / 1000`).
+  expected output weight in kg (`expected_output × pack_size_g / 1000`) **in
+  the costing report only**; the FG ledger carries material plus direct
+  overhead.
 - **Opening FG cost ₹30/packet is an assumption** — the brief gives none.
 - **Cost per packet divides by good output** (188), not expected output (200).
   Damaged/rejected output and wastage are real cost and included in material
@@ -29,13 +33,25 @@ reasonable option was chosen and documented here.
 ## Sales flow
 - **Dispatch moves stock, invoicing does not.** Stock is reserved on approval
   (available-to-promise = FG on hand − approved undispatched quantities).
+- **Client-supplied prices are ignored.** The price always resolves
+  server-side: an active `CustomerPrice` (price list active and in its
+  effective window) wins, otherwise the product's `default_price`.
+  `PriceList` has no per-product lines, so customer prices are the only
+  override.
+- **An invoice cannot be dispatched twice** (row lock + existing-dispatch
+  check).
+- **Credit from cancelled invoices is held as customer credit**: payments
+  allocated to a cancelled invoice become unallocated and can be applied to
+  the customer's open invoices (oldest first).
+- **The public share link expires after 7 days** (signed token; 404 for a
+  bad signature, 410 when expired).
 - **Partial dispatch is not built** — the approve-available-only flow covers
   the shortage case; returns are supported only through credit notes.
 - Payments are allocated to invoices (default oldest first). Unallocated
   advance receipts are not supported.
-- The WhatsApp share link is a plain `wa.me` text link with the invoice URL
-  (signed, expiring URLs via Django signing were kept out of scope for the
-  demo; the URL pattern is visible in the invoice detail page).
+- The WhatsApp share link is a `wa.me` text link (URL-encoded, with the
+  customer's phone as `91XXXXXXXXXX` when present) pointing at the signed,
+  expiring invoice PDF; a `mailto:` link is also provided.
 
 ## GST / statutory data
 - Dummy GSTINs (`33AAAAA0000A1Z5` seller etc.), HSN `21069099` and 5% GST are

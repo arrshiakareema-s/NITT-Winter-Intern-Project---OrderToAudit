@@ -58,7 +58,8 @@ packet instead of ₹31.14 — see the benchmark table).
 - [x] GST invoice: intra-state CGST+SGST, inter-state IGST, line-level q2
       rounding, sum-of-lines totals, gapless `INV/2026-27/0001` numbering
 - [x] Invoice PDF (HSN table, tax columns, amount in words, bank details,
-      signature block) + WhatsApp/email share links
+      signature block) + WhatsApp/email share links and a public signed,
+      expiring PDF link the customer can open
 - [x] Dispatch posts -qty FG at WAC; blocked on insufficient stock
 - [x] Invoice cancellation only via credit note (never delete), optional
       stock return
@@ -135,12 +136,36 @@ asserts every row.
 
 - Partial dispatch not built (approve-available-only covers shortages);
   returns only via credit notes.
-- No advance (unallocated) receipts.
-- Signed, expiring download URLs: plain signed-URL pattern in the share flow;
-  no email backend configured.
+- No advance (unallocated) receipts — but credit from cancelled invoices is
+  held as customer credit and can be applied to open invoices.
+- Share links are signed and expire after 7 days; no email backend is
+  configured (the mailto link opens the customer's mail client).
 - FEFO/batch picking, production planning, Tamil UI, Tally export: stretch
   items not built.
 - Dummy GSTINs, HSN 21069099, 5% GST are for this exercise only.
+
+## Fix log (review handover)
+
+| Fix | Area |
+| --- | --- |
+| F1 | Offline sync payload/role checks, SW scope `/`, install icons, logout cache clear |
+| F2 | Server-side pricing (`CustomerPrice` override); client prices ignored |
+| F3 | Admin edit of order qty/price before approval with audit |
+| F4 | Run material cost from ledger issues (4,055.00 exact; immune to later purchases) |
+| F5 | Edit completed runs, FG value true-up to material + direct overhead |
+| F6 | Double dispatch blocked with row lock |
+| F7 | Only approved quantities are invoiced |
+| F8 | Cancellation releases reservation; payments become customer credit; apply-credit |
+| F9 | Public signed invoice PDF link (`/sales/i/<token>/`), 7-day expiry, wa.me/mailto |
+| F10 | Stock summary/ledger date ranges + identity Check column |
+| F11 | Production report: one row per material line |
+| F12 | GST summary/sales register honour cancellations; Less/Net rows |
+| F13 | Paisa drift — covered by F4 (direct material posting) and F5 (true-up) |
+| F14 | Item row lock + current-and-as-of negative stock checks |
+| F15 | Multi-line credit note stock returns |
+| F16 | Per-product tax preview, dashboard counts, audit before-values, parse_decimal |
+| F17 | In-app masters screens (customer, supplier, product, BOM lines, prices) |
+| F18 | HTTP-level end-to-end test suite |
 
 ## Development
 
