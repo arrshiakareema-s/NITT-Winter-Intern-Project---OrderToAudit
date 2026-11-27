@@ -1,0 +1,23 @@
+{% extends 'base.html' %}
+{% block title %}New Production Run — OrderAudit{% endblock %}
+{% block content %}
+<h1>New Production Run</h1>
+<div class="card">
+  <form method="post" action="{% url 'production:create_run' %}">
+    {% csrf_token %}
+    <label for="product_id">Product</label>
+    <select name="product_id" id="product_id" required onchange="loadBoms()">
+      <option value="">Select product…</option>
+      {% for p in products %}<option value="{{ p.id }}">{{ p.item.name }} ({{ p.pack_size_g }}g)</option>{% endfor %}
+    </select>
+    <label for="bom_id">BOM</label>
+    <select name="bom_id" id="bom_id">
+      <option value="">Latest active BOM</option>
+    </select>
+    <label for="batches">Batches</label>
+    <input type="number" name="batches" id="batches" value="1" step="0.1" min="0.1" required>
+    <p class="small muted">Expected figures are computed from the BOM (planned quantities and expected output scale with batches).</p>
+    <button type="submit" class="btn" style="margin-top:10px">Create Run</button>
+  </form>
+</div>
+{% endblock %}

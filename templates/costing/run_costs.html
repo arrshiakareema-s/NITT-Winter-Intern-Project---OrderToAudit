@@ -1,0 +1,36 @@
+{% extends 'base.html' %}
+{% block title %}Cost per Run — OrderAudit{% endblock %}
+{% block content %}
+<h1>Cost per Run</h1>
+<div class="card">
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Run</th><th>Product</th><th class="num">Materials</th><th class="num">Direct O/H</th>
+                  <th class="num">Pool Share</th><th class="num">Total</th><th class="num">Good Output</th>
+                  <th class="num">Cost/Packet</th><th class="num">Standard</th><th class="num">Price</th>
+                  <th class="num">Margin</th><th class="num">Margin %</th></tr></thead>
+      <tbody>
+        {% for b in breakdowns %}
+        <tr>
+          <td><a href="{% url 'production:run_detail' b.run.id %}">{{ b.run.code }}</a></td>
+          <td>{{ b.run.product.item.name }}</td>
+          <td class="num">₹{{ b.materials }}</td>
+          <td class="num">₹{{ b.direct_overheads }}</td>
+          <td class="num">₹{{ b.pool_share }}</td>
+          <td class="num"><strong>₹{{ b.total }}</strong></td>
+          <td class="num">{{ b.run.good_output }}</td>
+          <td class="num"><strong>₹{{ b.cost_per_packet }}</strong></td>
+          <td class="num">₹{{ b.standard_cost_per_packet }}</td>
+          <td class="num">₹{{ b.selling_price }}</td>
+          <td class="num">₹{{ b.margin }}</td>
+          <td class="num">{{ b.margin_pct }}%</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="12" class="muted">No completed runs.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="small muted">Cost per packet = (materials + overheads) / good output. Standard cost = BOM at current average cost / expected yield.</p>
+</div>
+{% endblock %}

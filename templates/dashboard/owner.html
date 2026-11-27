@@ -1,0 +1,92 @@
+{% extends 'base.html' %}
+{% block title %}Dashboard — OrderAudit{% endblock %}
+{% block content %}
+<h1>Dashboard</h1>
+
+<div class="grid grid-4">
+  <div class="stat"><div class="label">Today's Orders</div><div class="value">{{ today_orders }}</div></div>
+  <div class="stat"><div class="label">Pending Approval</div><div class="value">{{ submitted_orders }}</div></div>
+  <div class="stat"><div class="label">Pending Dispatch</div><div class="value">{{ pending_dispatch }}</div></div>
+  <div class="stat"><div class="label">Outstanding (₹)</div><div class="value">{{ total_outstanding }}</div></div>
+</div>
+
+<div class="grid grid-2" style="margin-top:16px">
+  <div class="card">
+    <h2>Stock (with low-stock marks)</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Item</th><th class="num">Balance</th><th class="num">Reorder</th></tr></thead>
+        <tbody>
+          {% for s in stock %}
+          <tr {% if s.is_low %}style="background:#fef2f2"{% endif %}>
+            <td>{{ s.item.code }} — {{ s.item.name }}</td>
+            <td class="num">{{ s.balance }}</td>
+            <td class="num">{{ s.item.reorder_level }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Variance Alerts</h2>
+    {% for run in flagged_runs %}
+      <p>
+        <a href="{% url 'production:run_detail' run.id %}">{{ run.code }}</a>
+        <span class="badge badge-flagged">FLAGGED</span>
+        yield {{ run.get_yield_variance_pct }}%
+      </p>
+    {% empty %}
+      <p class="muted">No flagged runs.</p>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="grid grid-2" style="margin-top:16px">
+  <div class="card">
+    <h2>Cost per Packet & Margin</h2>
+    {% for p in fg_products %}
+      <p><strong>{{ p.item.name }}</strong> — price ₹{{ p.default_price }}</p>
+    {% empty %}
+      <p class="muted">No finished products.</p>
+    {% endfor %}
+    <a href="{% url 'costing:run_costs' %}" class="btn btn-sm btn-outline">Cost Report</a>
+  </div>
+
+  <div class="card">
+    <h2>Top Debtors</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Customer</th><th class="num">Outstanding</th></tr></thead>
+        <tbody>
+          {% for d in top_debtors %}
+          <tr><td>{{ d.customer.name }}</td><td class="num">₹{{ d.outstanding }}</td></tr>
+          {% empty %}
+          <tr><td colspan="2" class="muted">No debtors.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="card" style="margin-top:16px">
+  <h2>Recent Orders</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Order</th><th>Date</th><th>Customer</th><th>Status</th></tr></thead>
+      <tbody>
+        {% for order in recent_orders %}
+        <tr class="row-{{ order.status }}">
+          <td><a href="{% url 'sales:order_detail' order.id %}">{{ order.order_no }}</a></td>
+          <td>{{ order.date }}</td>
+          <td>{{ order.customer.name }}</td>
+          <td><span class="badge badge-{{ order.status }}">{{ order.get_status_display }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

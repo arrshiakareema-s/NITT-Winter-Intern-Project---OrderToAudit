@@ -1,0 +1,128 @@
+{% extends 'base.html' %}
+{% block title %}New Order — OrderAudit{% endblock %}
+{% block content %}
+<h1>New Order</h1>
+
+<div class="card">
+  <label for="customer-select">Customer</label>
+  <select id="customer-select">
+    <option value="">Select customer…</option>
+    {% for c in customers %}
+      <option value="{{ c.id }}">{{ c.name }} ({{ c.get_type_display }})</option>
+    {% endfor %}
+  </select>
+</div>
+
+<div class="card">
+  <h2>Products</h2>
+  {% for p in products %}
+    <div class="stepper" data-product-id="{{ p.id }}" data-price="{{ p.default_price }}" style="margin-bottom:14px">
+      <div style="flex:1">
+        <strong>{{ p.item.name }}</strong>
+        <div class="small muted">₹{{ p.default_price }} / packet • {{ p.packs_per_carton }} per carton</div>
+        <div class="flex" style="margin-top:4px">
+          <button type="button" class="pill" onclick="setUom(this, 'PACKET')" data-uom="PACKET">Packets</button>
+          <button type="button" class="pill" onclick="setUom(this, 'CARTON')" data-uom="CARTON">Cartons</button>
+        </div>
+      </div>
+      <button type="button" onclick="step(this, -1)" style="background:#fff;color:#2563eb;border:2px solid #2563eb">−</button>
+      <span class="qty">0</span>
+      <button type="button" onclick="step(this, 1)">+</button>
+    </div>
+  {% endfor %}
+</div>
+
+<div class="total-bar">
+  <span>Total: <span id="total-amt">₹0.00</span></span>
+  <button class="btn" id="submit-btn" onclick="submitOrder()">Submit Order</button>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+const orderLines = new Map(); // product_id -> {qty, uom, price}
+let orderUom = new Map(); // product_id -> uom
+
+function setUom(btn, uom) {
+  const stepper = btn.closest('.stepper');
+  stepper.querySelectorAll('[data-uom]').forEach(b => {
+    b.style.background = b.dataset.uom === uom ? '#2563eb' : '';
+    b.style.color = b.dataset.uom === uom ? '#fff' : '';
+  });
+  orderUom.set(stepper.dataset.productId, uom);
+}
+
+function step(btn, delta) {
+  const stepper = btn.closest('.stepper');
+  const pid = stepper.dataset.productId;
+  const qtyEl = stepper.querySelector('.qty');
+  let qty = parseInt(qtyEl.textContent) + delta;
+  if (qty < 0) qty = 0;
+  qtyEl.textContent = qty;
+  if (qty > 0) {
+    orderLines.set(pid, {qty: qty, uom: orderUom.get(pid) || 'PACKET', price: stepper.dataset.price});
+  } else {
+    orderLines.delete(pid);
+  }
+  updateTotal();
+}
+
+function updateTotal() {
+  let total = 0;
+  orderLines.forEach((line) => {
+    const packs = line.uom === 'CARTON' ? line.qty * 20 : line.qty;
+    total += packs * parseFloat(line.price);
+  });
+  document.getElementById('total-amt').textContent = '₹' + total.toFixed(2);
+}
+
+function submitOrder() {
+  const customerId = document.getElementById('customer-select').value;
+  if (!customerId) { alert('Please select a customer.'); return; }
+  if (orderLines.size === 0) { alert('Add at least one product.'); return; }
+
+  const lines = [];
+  orderLines.forEach((line, pid) => {
+    lines.push({product_id: parseInt(pid), qty: line.qty, uom: line.uom, price: line.price});
+  });
+
+  const payload = {
+    customer_id: customerId,
+    lines: JSON.stringify(lines),
+    client_uuid: crypto.randomUUID ? crypto.randomUUID() : ('xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+      const r = Math.random() * 16 | 0, v = c === 'x' ? r : (r & 0x3 | 0x8);
+      return v.toString(16);
+    })),
+  };
+
+  if (navigator.onLine) {
+    submitOnline(payload, {customer_id: customerId, lines: lines});
+  } else {
+    // Offline: store in outbox
+    window.orderAuditOutbox.put(payload).then(() => {
+      window.orderAuditOutbox.refreshBadge();
+      alert('You are offline. Order saved and will sync automatically.');
+      window.location.href = '{% url "sales:my_orders" %}';
+    });
+  }
+}
+
+function submitOnline(payload, rawLines) {
+  const form = document.createElement('form');
+  form.method = 'POST';
+  form.action = '{% url "sales:submit_order" %}';
+  const csrf = document.createElement('input');
+  csrf.type = 'hidden'; csrf.name = 'csrfmiddlewaretoken';
+  csrf.value = document.querySelector('input[name="csrfmiddlewaretoken"]').value;
+  form.appendChild(csrf);
+  for (const [k, v] of Object.entries(payload)) {
+    const input = document.createElement('input');
+    input.type = 'hidden'; input.name = k; input.value = v;
+    form.appendChild(input);
+  }
+  document.body.appendChild(form);
+  form.submit();
+}
+</script>
+{% endblock %}

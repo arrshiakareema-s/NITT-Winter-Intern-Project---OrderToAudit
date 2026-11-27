@@ -1,0 +1,103 @@
+{% extends 'base.html' %}
+{% block title %}GST Summary — OrderAudit{% endblock %}
+{% block content %}
+<h1>GST Summary</h1>
+<p class="small muted">Laid out to map to GSTR-1 (B2B, B2C, HSN summary, credit notes) and GSTR-3B 3.1(a) totals.</p>
+
+<div class="filter-bar">
+  <form method="get" class="flex">
+    <label>From <input type="date" name="from" style="width:auto"></label>
+    <label>To <input type="date" name="to" style="width:auto"></label>
+    <button type="submit" class="btn btn-sm">Filter</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Outward Supply by Rate (GSTR-3B 3.1(a))</h2>
+  {% with s=sections.rate_wise %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr>{% for h in s.headers %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+      <tbody>
+        {% for row in s.rows %}<tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>{% empty %}
+        <tr><td colspan="{{ s.headers|length }}" class="muted">No data.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endwith %}
+</div>
+
+<div class="card">
+  <h2>B2B Invoices (GSTR-1)</h2>
+  {% with s=sections.b2b %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr>{% for h in s.headers %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+      <tbody>
+        {% for row in s.rows %}<tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>{% empty %}
+        <tr><td colspan="{{ s.headers|length }}" class="muted">No B2B invoices.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endwith %}
+</div>
+
+<div class="card">
+  <h2>B2C Summary (GSTR-1)</h2>
+  {% with s=sections.b2c %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr>{% for h in s.headers %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+      <tbody>
+        {% for row in s.rows %}<tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>{% empty %}
+        <tr><td colspan="{{ s.headers|length }}" class="muted">No B2C invoices.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endwith %}
+</div>
+
+<div class="card">
+  <h2>HSN-wise Summary</h2>
+  {% with s=sections.hsn %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr>{% for h in s.headers %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+      <tbody>
+        {% for row in s.rows %}<tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>{% empty %}
+        <tr><td colspan="{{ s.headers|length }}" class="muted">No data.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endwith %}
+</div>
+
+<div class="card">
+  <h2>Credit Notes</h2>
+  {% with s=sections.credit_notes %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr>{% for h in s.headers %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+      <tbody>
+        {% for row in s.rows %}<tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>{% empty %}
+        <tr><td colspan="{{ s.headers|length }}" class="muted">No credit notes.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endwith %}
+</div>
+
+<div class="card">
+  <h2>Document Count Summary</h2>
+  {% with s=sections.counts %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr>{% for h in s.headers %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+      <tbody>
+        {% for row in s.rows %}<tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endwith %}
+</div>
+{% endblock %}

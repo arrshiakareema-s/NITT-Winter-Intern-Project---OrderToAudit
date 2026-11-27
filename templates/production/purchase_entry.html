@@ -1,0 +1,42 @@
+{% extends 'base.html' %}
+{% block title %}Purchase Entry — OrderAudit{% endblock %}
+{% block content %}
+<h1>Purchase Entry</h1>
+<div class="card">
+  <form method="post" action="{% url 'production:create_purchase' %}">
+    {% csrf_token %}
+    <div class="form-row">
+      <div>
+        <label for="supplier_id">Supplier</label>
+        <select name="supplier_id" id="supplier_id" required>
+          <option value="">Select…</option>
+          {% for s in suppliers %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="bill_no">Bill No</label>
+        <input type="text" name="bill_no" id="bill_no" placeholder="Supplier bill no">
+      </div>
+    </div>
+
+    <h2>Items</h2>
+    <p class="small muted">Purchase lines post +qty to stock at the given rate.</p>
+    {% for item in items %}
+    <div class="form-row" style="margin-bottom:8px">
+      <div style="flex:2">
+        <input type="hidden" name="item_{{ forloop.counter }}" value="{{ item.id }}">
+        <label>{{ item.code }} — {{ item.name }} ({{ item.stock_uom.code }})</label>
+      </div>
+      <div>
+        <input type="number" name="qty_{{ forloop.counter }}" step="0.001" min="0" placeholder="Qty">
+      </div>
+      <div>
+        <input type="number" name="rate_{{ forloop.counter }}" step="0.0001" min="0" placeholder="Rate ₹">
+      </div>
+    </div>
+    {% endfor %}
+
+    <button type="submit" class="btn" style="margin-top:10px">Post Purchase</button>
+  </form>
+</div>
+{% endblock %}

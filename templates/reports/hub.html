@@ -1,0 +1,18 @@
+{% extends 'base.html' %}
+{% block title %}Reports — OrderAudit{% endblock %}
+{% block content %}
+<h1>Reports Hub</h1>
+<div class="grid grid-2">
+  <a href="{% url 'reports:sales_register' %}" class="btn btn-outline">Sales Register</a>
+  <a href="{% url 'reports:customer_wise' %}" class="btn btn-outline">Customer-wise Sales</a>
+  <a href="{% url 'reports:product_wise' %}" class="btn btn-outline">Product-wise Sales</a>
+  <a href="{% url 'reports:gst_summary' %}" class="btn btn-outline">GST Summary (GSTR-1/3B map)</a>
+  <a href="{% url 'reports:purchase_register' %}" class="btn btn-outline">Purchase Register</a>
+  <a href="{% url 'reports:stock_summary' %}" class="btn btn-outline">Stock Summary</a>
+  <a href="{% url 'reports:stock_ledger' %}" class="btn btn-outline">Stock Ledger</a>
+  <a href="{% url 'reports:production_report' %}" class="btn btn-outline">Production Report</a>
+  <a href="{% url 'reports:cost_report' %}" class="btn btn-outline">Cost per Packet</a>
+  <a href="{% url 'reports:collections' %}" class="btn btn-outline">Collections</a>
+  <a href="{% url 'reports:outstanding' %}" class="btn btn-outline">Outstanding & Ageing</a>
+</div>
+{% endblock %}

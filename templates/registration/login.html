@@ -1,0 +1,19 @@
+{% extends 'base.html' %}
+{% block title %}Login — OrderAudit{% endblock %}
+{% block content %}
+<div class="card login-card">
+  <h1>OrderAudit</h1>
+  {% if form.errors %}
+    <div class="alert alert-error">Invalid username or password.</div>
+  {% endif %}
+  <form method="post">
+    {% csrf_token %}
+    <label for="id_username">Username</label>
+    <input type="text" name="username" id="id_username" autofocus required autocomplete="username">
+    <label for="id_password">Password</label>
+    <input type="password" name="password" id="id_password" required autocomplete="current-password">
+    <button type="submit" class="btn btn-block" style="margin-top:16px">Login</button>
+  </form>
+  <p class="login-hint">Test logins: salesman_a / admin / production / accountant / owner (password = username). See README.</p>
+</div>
+{% endblock %}

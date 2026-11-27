@@ -1,0 +1,29 @@
+{% extends 'base.html' %}
+{% block title %}BOMs — OrderAudit{% endblock %}
+{% block content %}
+<h1>Bills of Materials</h1>
+<div class="card">
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Product</th><th>Version</th><th class="num">Expected Yield</th><th>Lines</th><th>Active</th></tr></thead>
+      <tbody>
+        {% for bom in boms %}
+        <tr>
+          <td><a href="{% url 'masters:bom_detail' bom.id %}">{{ bom.product.item.name }}</a></td>
+          <td>v{{ bom.version }}</td>
+          <td class="num">{{ bom.expected_yield }} packets/batch</td>
+          <td class="small">
+            {% for line in bom.lines.all %}
+              {{ line.item.code }}: {{ line.qty_per_batch }}{{ line.uom.code }}{% if not forloop.last %}, {% endif %}
+            {% endfor %}
+          </td>
+          <td>{% if bom.is_active %}✓{% endif %}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="5" class="muted">No BOMs.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

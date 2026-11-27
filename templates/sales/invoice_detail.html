@@ -1,0 +1,84 @@
+{% extends 'base.html' %}
+{% block title %}Invoice {{ invoice.number }} — OrderAudit{% endblock %}
+{% block content %}
+<h1>Invoice {{ invoice.number }}</h1>
+
+<div class="grid grid-2">
+  <div class="card">
+    <h2>Details</h2>
+    <p><strong>Customer:</strong> {{ invoice.customer.name }}</p>
+    <p><strong>GSTIN:</strong> {{ invoice.customer.gstin|default:'—' }}</p>
+    <p><strong>Place of supply:</strong> {{ invoice.place_of_supply }}</p>
+    <p><strong>Financial year:</strong> {{ invoice.financial_year }}</p>
+    <p><strong>Status:</strong> <span class="badge badge-{{ invoice.status }}">{{ invoice.get_status_display }}</span></p>
+    <p><strong>Outstanding:</strong> ₹{{ invoice.get_outstanding }}</p>
+  </div>
+  <div class="card">
+    <h2>Actions</h2>
+    <div class="actions">
+      <a href="{% url 'sales:invoice_pdf' invoice.id %}" class="btn">Download PDF</a>
+      <a href="{{ whatsapp_url }}" target="_blank" class="btn btn-success">Share via WhatsApp</a>
+      {% if invoice.status == 'POSTED' %}
+        <a href="{% url 'sales:dispatch_form' invoice.id %}" class="btn btn-warning">Dispatch</a>
+      {% endif %}
+    </div>
+    {% if invoice.status == 'POSTED' %}
+      <h2>Cancel (Credit Note)</h2>
+      <form method="post" action="{% url 'sales:cancel_invoice' invoice.id %}">
+        {% csrf_token %}
+        <label for="reason">Reason</label>
+        <textarea name="reason" id="reason" required></textarea>
+        <label><input type="checkbox" name="return_stock" style="width:auto"> Return goods to stock</label>
+        <button type="submit" class="btn btn-danger" style="margin-top:10px">Cancel Invoice & Create Credit Note</button>
+      </form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <h2>Lines</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Product</th><th>HSN</th><th class="num">Qty</th><th class="num">Rate</th>
+                  <th class="num">Taxable</th><th>GST %</th><th class="num">CGST</th>
+                  <th class="num">SGST</th><th class="num">IGST</th><th class="num">Line Total</th></tr></thead>
+      <tbody>
+        {% for line in invoice.lines.all %}
+        <tr>
+          <td>{{ line.product.item.name }}</td>
+          <td>{{ line.hsn }}</td>
+          <td class="num">{{ line.qty }}</td>
+          <td class="num">₹{{ line.rate }}</td>
+          <td class="num">₹{{ line.taxable }}</td>
+          <td>{{ line.gst_rate }}%</td>
+          <td class="num">{{ line.cgst }}</td>
+          <td class="num">{{ line.sgst }}</td>
+          <td class="num">{{ line.igst }}</td>
+          <td class="num">₹{{ line.get_total }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      <tfoot>
+        <tr>
+          <td colspan="4"><strong>Totals</strong></td>
+          <td class="num"><strong>₹{{ invoice.taxable }}</strong></td>
+          <td></td>
+          <td class="num"><strong>₹{{ invoice.cgst }}</strong></td>
+          <td class="num"><strong>₹{{ invoice.sgst }}</strong></td>
+          <td class="num"><strong>₹{{ invoice.igst }}</strong></td>
+          <td class="num"><strong>₹{{ invoice.total }}</strong></td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+</div>
+
+{% if invoice.dispatches.exists %}
+<div class="card">
+  <h2>Dispatches</h2>
+  {% for dispatch in invoice.dispatches.all %}
+    <p>{{ dispatch.number }} — {{ dispatch.date }} — Vehicle: {{ dispatch.vehicle_no|default:'—' }}</p>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

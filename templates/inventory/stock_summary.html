@@ -1,0 +1,28 @@
+{% extends 'base.html' %}
+{% block title %}Stock Summary — OrderAudit{% endblock %}
+{% block content %}
+<h1>Stock Summary</h1>
+<p class="small muted">Balances computed live from the stock ledger (sum of movements) — no cached balance table, so it cannot drift.</p>
+<div class="card">
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Item</th><th>Type</th><th>UOM</th><th class="num">Balance</th><th class="num">Value</th><th class="num">WAC</th></tr></thead>
+      <tbody>
+        {% for s in summary %}
+        <tr>
+          <td>{{ s.item.code }} — {{ s.item.name }}</td>
+          <td>{{ s.item.get_type_display }}</td>
+          <td>{{ s.item.stock_uom.code }}</td>
+          <td class="num">{{ s.balance }}</td>
+          <td class="num">₹{{ s.value }}</td>
+          <td class="num">₹{{ s.wac }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      <tfoot>
+        <tr><td colspan="4"><strong>Total inventory value</strong></td><td class="num"><strong>₹{{ total_value }}</strong></td><td></td></tr>
+      </tfoot>
+    </table>
+  </div>
+</div>
+{% endblock %}

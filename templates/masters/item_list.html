@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+{% block title %}Items — OrderAudit{% endblock %}
+{% block content %}
+<h1>Items</h1>
+<div class="card">
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Code</th><th>Name</th><th>Type</th><th>Stock UOM</th><th class="num">Reorder Level</th><th>Active</th></tr></thead>
+      <tbody>
+        {% for item in items %}
+        <tr>
+          <td>{{ item.code }}</td>
+          <td>{{ item.name }}</td>
+          <td><span class="pill">{{ item.get_type_display }}</span></td>
+          <td>{{ item.stock_uom.code }}</td>
+          <td class="num">{{ item.reorder_level }}</td>
+          <td>{% if item.is_active %}✓{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,26 @@
+{% extends 'base.html' %}
+{% block title %}Audit Log — OrderAudit{% endblock %}
+{% block content %}
+<h1>Audit Log</h1>
+<div class="card">
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Timestamp</th><th>User</th><th>Action</th><th>Model</th><th>Object</th><th>Details</th></tr></thead>
+      <tbody>
+        {% for log in logs %}
+        <tr>
+          <td>{{ log.timestamp|date:'Y-m-d H:i:s' }}</td>
+          <td>{{ log.user.username }}</td>
+          <td><span class="pill">{{ log.get_action_display }}</span></td>
+          <td>{{ log.model }}</td>
+          <td>#{{ log.object_id }}</td>
+          <td class="small muted">{{ log.after_json|truncatechars:80 }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="muted">No audit entries.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

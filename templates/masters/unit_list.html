@@ -1,0 +1,23 @@
+{% extends 'base.html' %}
+{% block title %}Units — OrderAudit{% endblock %}
+{% block content %}
+<h1>Units</h1>
+<div class="card">
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Code</th><th>Name</th><th>Dimension</th><th class="num">to_base</th><th>Base</th></tr></thead>
+      <tbody>
+        {% for unit in units %}
+        <tr>
+          <td>{{ unit.code }}</td>
+          <td>{{ unit.name }}</td>
+          <td>{{ unit.dimension }}</td>
+          <td class="num">{{ unit.to_base }}</td>
+          <td>{% if unit.is_base %}✓{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

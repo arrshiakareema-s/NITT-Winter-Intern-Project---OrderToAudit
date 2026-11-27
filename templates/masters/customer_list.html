@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+{% block title %}Customers — OrderAudit{% endblock %}
+{% block content %}
+<h1>Customers</h1>
+<div class="card">
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Name</th><th>Type</th><th>GSTIN</th><th>State</th><th>Salesman</th><th class="num">Credit Days</th></tr></thead>
+      <tbody>
+        {% for customer in customers %}
+        <tr>
+          <td>{{ customer.name }}</td>
+          <td>{{ customer.get_type_display }}</td>
+          <td>{{ customer.gstin }}</td>
+          <td>{{ customer.state_code }}</td>
+          <td>{{ customer.assigned_salesman.username|default:'—' }}</td>
+          <td class="num">{{ customer.credit_days }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

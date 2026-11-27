@@ -1,0 +1,19 @@
+{% extends 'base.html' %}
+{% block title %}Cost per Product — OrderAudit{% endblock %}
+{% block content %}
+<h1>Cost per Product (this month)</h1>
+{% for entry in data %}
+<div class="card">
+  <h2>{{ entry.product.item.name }}</h2>
+  {% for b in entry.breakdowns %}
+    <p>
+      {{ b.run.code }}: materials ₹{{ b.materials }} + direct ₹{{ b.direct_overheads }} + pool ₹{{ b.pool_share }}
+      → total ₹{{ b.total }}, cost/packet <strong>₹{{ b.cost_per_packet }}</strong>,
+      price ₹{{ b.selling_price }}, margin <strong>₹{{ b.margin }}</strong> ({{ b.margin_pct }}%)
+    </p>
+  {% empty %}
+    <p class="muted">No completed runs this month.</p>
+  {% endfor %}
+</div>
+{% endfor %}
+{% endblock %}

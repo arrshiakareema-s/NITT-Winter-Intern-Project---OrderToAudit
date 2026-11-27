@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+{% block title %}Dispatch — {{ invoice.number }}{% endblock %}
+{% block content %}
+<h1>Dispatch for {{ invoice.number }}</h1>
+<div class="card">
+  <p><strong>Customer:</strong> {{ invoice.customer.name }}</p>
+  <p><strong>Total qty:</strong> {{ invoice.order.get_total_qty }}</p>
+  <form method="post" action="{% url 'sales:create_dispatch' invoice.id %}">
+    {% csrf_token %}
+    <label for="vehicle_no">Vehicle No</label>
+    <input type="text" name="vehicle_no" id="vehicle_no" placeholder="e.g. TN45AB1234">
+    <button type="submit" class="btn" style="margin-top:14px">Post Dispatch (moves stock)</button>
+  </form>
+  <p class="small muted" style="margin-top:8px">Dispatch moves finished goods out of stock at weighted average cost. Blocked if it would make stock negative.</p>
+</div>
+{% endblock %}

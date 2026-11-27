@@ -1,0 +1,51 @@
+{% extends 'base.html' %}
+{% block title %}Stock — OrderAudit{% endblock %}
+{% block content %}
+<h1>Stock</h1>
+<div class="card">
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Item</th><th>Type</th><th>UOM</th><th class="num">Balance</th>
+                  <th class="num">Value</th><th class="num">WAC</th><th class="num">Reorder</th><th>Status</th></tr></thead>
+      <tbody>
+        {% for s in summary %}
+        <tr>
+          <td>{{ s.item.code }} — {{ s.item.name }}</td>
+          <td>{{ s.item.get_type_display }}</td>
+          <td>{{ s.item.stock_uom.code }}</td>
+          <td class="num"><strong>{{ s.balance }}</strong></td>
+          <td class="num">₹{{ s.value }}</td>
+          <td class="num">₹{{ s.wac }}</td>
+          <td class="num">{{ s.item.reorder_level }}</td>
+          <td>{% if s.is_low %}<span class="badge badge-flagged">LOW</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Stock Adjustment</h2>
+  <form method="post" action="{% url 'inventory:adjust_stock' %}">
+    {% csrf_token %}
+    <div class="form-row">
+      <div>
+        <label for="item_id">Item</label>
+        <select name="item_id" id="item_id" required>
+          {% for s in summary %}<option value="{{ s.item.id }}">{{ s.item.code }}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="qty">Quantity (+/-)</label>
+        <input type="number" name="qty" id="qty" step="0.001" required>
+      </div>
+      <div style="flex:2">
+        <label for="reason">Reason (mandatory)</label>
+        <input type="text" name="reason" id="reason" required placeholder="e.g. damaged stock, physical count">
+      </div>
+    </div>
+    <button type="submit" class="btn" style="margin-top:10px">Post Adjustment</button>
+  </form>
+</div>
+{% endblock %}

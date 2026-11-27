@@ -1,0 +1,96 @@
+{% extends 'base.html' %}
+{% block title %}Order {{ order.order_no }} — OrderAudit{% endblock %}
+{% block content %}
+<h1>Order {{ order.order_no }}</h1>
+
+<div class="grid grid-2">
+  <div class="card">
+    <h2>Details</h2>
+    <p><strong>Customer:</strong> {{ order.customer.name }} ({{ order.customer.get_type_display }})</p>
+    <p><strong>GSTIN:</strong> {{ order.customer.gstin|default:'—' }}</p>
+    <p><strong>State code:</strong> {{ order.customer.state_code }}</p>
+    <p><strong>Salesman:</strong> {{ order.salesman.username }}</p>
+    <p><strong>Date:</strong> {{ order.date }}</p>
+    <p><strong>Status:</strong> <span class="badge badge-{{ order.status }}">{{ order.get_status_display }}</span></p>
+    {% if order.shortage_note %}
+      <div class="alert alert-warning"><strong>Shortage note:</strong> {{ order.shortage_note }}</div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2>GST Preview</h2>
+    <p>Taxable: ₹{{ preview.taxable }}</p>
+    {% if preview.is_intra_state %}
+      <p>CGST (2.5%): ₹{{ preview.cgst }} • SGST (2.5%): ₹{{ preview.sgst }}</p>
+    {% else %}
+      <p>IGST (5%): ₹{{ preview.igst }}</p>
+    {% endif %}
+    <p><strong>Total: ₹{{ preview.total }}</strong></p>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Stock Check</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Product</th><th>UOM</th><th class="num">Ordered</th><th class="num">In Packets</th>
+            <th class="num">Price</th><th class="num">On Hand</th><th class="num">Reserved</th>
+            <th class="num">Available</th><th>Shortage</th></tr>
+      </thead>
+      <tbody>
+        {% for entry in lines %}
+        <tr>
+          <td>{{ entry.line.product.item.name }}</td>
+          <td>{{ entry.line.uom }}</td>
+          <td class="num">{{ entry.line.qty }}</td>
+          <td class="num">{{ entry.line.qty_in_packets }}</td>
+          <td class="num">₹{{ entry.line.price }}</td>
+          <td class="num">{{ entry.on_hand }}</td>
+          <td class="num">{{ entry.reserved }}</td>
+          <td class="num"><strong>{{ entry.available }}</strong></td>
+          <td>{% if entry.shortage > 0 %}<span class="shortage">−{{ entry.shortage }}</span>{% else %}<span style="color:#16a34a">OK</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if order.status == 'SUBMITTED' or order.status == 'ON_HOLD' %}
+<div class="card">
+  <h2>Actions</h2>
+  <div class="actions">
+    <form method="post" action="{% url 'sales:order_action' order.id %}">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="approve">
+      <button type="submit" class="btn btn-success">Approve</button>
+    </form>
+    <form method="post" action="{% url 'sales:order_action' order.id %}">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="approve_available">
+      <button type="submit" class="btn btn-outline">Approve Available Only</button>
+    </form>
+    <form method="post" action="{% url 'sales:order_action' order.id %}" class="flex">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="hold">
+      <input type="text" name="reason" placeholder="Hold reason" style="width:auto">
+      <button type="submit" class="btn btn-warning">Hold</button>
+    </form>
+    <form method="post" action="{% url 'sales:order_action' order.id %}" class="flex">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="reject">
+      <input type="text" name="reason" placeholder="Reject reason" style="width:auto">
+      <button type="submit" class="btn btn-danger">Reject</button>
+    </form>
+  </div>
+</div>
+{% endif %}
+
+{% if order.status == 'APPROVED' %}
+<div class="card">
+  <h2>Invoicing</h2>
+  <a href="{% url 'sales:create_invoice' order.id %}" class="btn">Create GST Invoice</a>
+</div>
+{% endif %}
+{% endblock %}

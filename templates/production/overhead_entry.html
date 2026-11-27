@@ -1,0 +1,44 @@
+{% extends 'base.html' %}
+{% block title %}Monthly Overheads — OrderAudit{% endblock %}
+{% block content %}
+<h1>Monthly Overheads</h1>
+<div class="card">
+  <form method="post" action="{% url 'production:create_monthly_overhead' %}">
+    {% csrf_token %}
+    <div class="form-row">
+      <div>
+        <label for="month">Month (first day)</label>
+        <input type="date" name="month" id="month" value="{{ month|date:'Y-m-d' }}" required>
+      </div>
+      <div>
+        <label for="kind">Kind</label>
+        <select name="kind" id="kind">
+          {% for code, label in kinds %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="amount">Amount (₹)</label>
+        <input type="number" name="amount" id="amount" step="0.01" min="0.01" required>
+      </div>
+    </div>
+    <p class="small muted">The pool is allocated pro rata to each run's expected output weight (kg) in the month.</p>
+    <button type="submit" class="btn" style="margin-top:10px">Add Monthly Overhead</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Pool Entries</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Month</th><th>Kind</th><th class="num">Amount</th></tr></thead>
+      <tbody>
+        {% for o in monthly_overheads %}
+        <tr><td>{{ o.month|date:'Y-m' }}</td><td>{{ o.get_kind_display }}</td><td class="num">₹{{ o.amount }}</td></tr>
+        {% empty %}
+        <tr><td colspan="3" class="muted">No monthly overhead entries.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

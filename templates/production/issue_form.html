@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+{% block title %}Issue Materials — {{ run.code }}{% endblock %}
+{% block content %}
+<h1>Issue Materials — {{ run.code }}</h1>
+<div class="card">
+  <p class="small muted">Enter actual quantities consumed. Only the delta vs already-posted quantities is posted to the ledger.</p>
+  <form method="post" action="{% url 'production:issue_materials' run.id %}">
+    {% csrf_token %}
+    {% for line in lines %}
+    <div class="form-row" style="margin-bottom:8px">
+      <div style="flex:2">
+        <label>{{ line.item.name }} ({{ line.item.stock_uom.code }})</label>
+        <span class="small muted">Planned: {{ line.planned_qty }} • Posted: {{ line.posted_qty }}</span>
+      </div>
+      <div>
+        <input type="number" name="actual_{{ line.item.id }}" step="0.001" min="0"
+               value="{{ line.actual_qty|default:'' }}" placeholder="Actual qty">
+      </div>
+    </div>
+    {% endfor %}
+    <button type="submit" class="btn" style="margin-top:10px">Post Issues</button>
+  </form>
+</div>
+{% endblock %}

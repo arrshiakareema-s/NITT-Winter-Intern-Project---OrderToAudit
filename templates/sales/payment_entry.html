@@ -1,0 +1,62 @@
+{% extends 'base.html' %}
+{% block title %}Payment Entry — OrderAudit{% endblock %}
+{% block content %}
+<h1>Payment Entry</h1>
+<div class="card">
+  <form method="post" action="{% url 'sales:create_payment' %}">
+    {% csrf_token %}
+    <div class="form-row">
+      <div>
+        <label for="customer_id">Customer</label>
+        <select name="customer_id" id="customer_id" required>
+          <option value="">Select…</option>
+          {% for c in customers %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="amount">Amount (₹)</label>
+        <input type="number" name="amount" id="amount" step="0.01" min="0.01" required>
+      </div>
+      <div>
+        <label for="mode">Mode</label>
+        <select name="mode" id="mode">
+          <option value="UPI">UPI</option>
+          <option value="CASH">Cash</option>
+          <option value="BANK_TRANSFER">Bank Transfer</option>
+          <option value="CHEQUE">Cheque</option>
+          <option value="OTHER">Other</option>
+        </select>
+      </div>
+      <div>
+        <label for="reference">Reference</label>
+        <input type="text" name="reference" id="reference" placeholder="e.g. UPI txn id">
+      </div>
+    </div>
+    <p class="small muted">Leave allocation blank to auto-allocate to oldest invoices first.</p>
+    <button type="submit" class="btn" style="margin-top:10px">Record Payment</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Open Invoices</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Invoice</th><th>Customer</th><th class="num">Total</th><th class="num">Outstanding</th></tr></thead>
+      <tbody>
+        {% for inv in invoices %}
+          {% if inv.get_outstanding > 0 %}
+          <tr>
+            <td>{{ inv.number }}</td>
+            <td>{{ inv.customer.name }}</td>
+            <td class="num">₹{{ inv.total }}</td>
+            <td class="num">₹{{ inv.get_outstanding }}</td>
+          </tr>
+          {% endif %}
+        {% empty %}
+        <tr><td colspan="4" class="muted">No open invoices.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

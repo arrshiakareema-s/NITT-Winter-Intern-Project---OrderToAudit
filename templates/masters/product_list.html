@@ -1,0 +1,26 @@
+{% extends 'base.html' %}
+{% block title %}Products — OrderAudit{% endblock %}
+{% block content %}
+<h1>Products</h1>
+<div class="card">
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Product</th><th>Family</th><th class="num">Pack Size</th><th>HSN</th>
+                  <th class="num">GST %</th><th class="num">Packs/Carton</th><th class="num">Price</th></tr></thead>
+      <tbody>
+        {% for product in products %}
+        <tr>
+          <td>{{ product.item.name }}</td>
+          <td>{{ product.family }}</td>
+          <td class="num">{{ product.pack_size_g }}g</td>
+          <td>{{ product.hsn }}</td>
+          <td class="num">{{ product.gst_rate }}%</td>
+          <td class="num">{{ product.packs_per_carton }}</td>
+          <td class="num">₹{{ product.default_price }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

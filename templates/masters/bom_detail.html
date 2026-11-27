@@ -1,0 +1,50 @@
+{% extends 'base.html' %}
+{% block title %}BOM v{{ bom.version }} — {{ bom.product.item.name }}{% endblock %}
+{% block content %}
+<h1>BOM v{{ bom.version }} — {{ bom.product.item.name }}</h1>
+
+<div class="card">
+  <h2>Details</h2>
+  <p><strong>Expected yield:</strong> {{ bom.expected_yield }} packets per batch</p>
+  <p><strong>Active:</strong> {% if bom.is_active %}Yes{% else %}No{% endif %}</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Item</th><th>Type</th><th class="num">Qty per Batch</th><th>UOM</th></tr></thead>
+      <tbody>
+        {% for line in bom.lines.all %}
+        <tr>
+          <td>{{ line.item.code }} — {{ line.item.name }}</td>
+          <td>{{ line.item.get_type_display }}</td>
+          <td class="num">{{ line.qty_per_batch }}</td>
+          <td>{{ line.uom.code }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Clone BOM (new pack size)</h2>
+  <p class="small muted">Clone this recipe for a 500 g pack: create the FG item + Product first, then clone here with a scale factor. Material lines (RAW) scale; packaging lines are kept for you to adjust.</p>
+  <form method="post" action="{% url 'masters:clone_bom' bom.id %}">
+    {% csrf_token %}
+    <div class="form-row">
+      <div>
+        <label for="product_id">Target Product</label>
+        <select name="product_id" id="product_id" required>
+          <option value="">Select…</option>
+          {% for p in products %}
+            {% if p.id != bom.product.id %}<option value="{{ p.id }}">{{ p.item.name }} ({{ p.pack_size_g }}g)</option>{% endif %}
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="scale_factor">Scale Factor</label>
+        <input type="number" name="scale_factor" id="scale_factor" step="0.01" value="1" required>
+      </div>
+    </div>
+    <button type="submit" class="btn" style="margin-top:10px">Clone BOM</button>
+  </form>
+</div>
+{% endblock %}

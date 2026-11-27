@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% block title %}Customer-wise Sales — OrderAudit{% endblock %}
+{% block content %}
+<h1>Customer-wise Sales (this month)</h1>
+<div class="card">
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Customer</th><th>Type</th><th class="num">Invoices</th><th class="num">Quantity</th><th class="num">Value</th></tr></thead>
+      <tbody>
+        {% for entry in data %}
+        <tr>
+          <td>{{ entry.customer.name }}</td>
+          <td>{{ entry.customer.get_type_display }}</td>
+          <td class="num">{{ entry.invoices }}</td>
+          <td class="num">{{ entry.qty }}</td>
+          <td class="num"><strong>₹{{ entry.total }}</strong></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="5" class="muted">No customers assigned or no sales this month.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,50 @@
+{% extends 'base.html' %}
+{% block title %}Complete Run — {{ run.code }}{% endblock %}
+{% block content %}
+<h1>Complete Run — {{ run.code }}</h1>
+<div class="card">
+  <form method="post" action="{% url 'production:complete_run' run.id %}">
+    {% csrf_token %}
+    <h2>Output</h2>
+    <div class="form-row">
+      <div>
+        <label for="good_output">Good packets</label>
+        <input type="number" name="good_output" id="good_output" step="0.001" min="0" required
+               value="{{ run.expected_output }}">
+      </div>
+      <div>
+        <label for="rejected_output">Rejected packets</label>
+        <input type="number" name="rejected_output" id="rejected_output" step="0.001" min="0" value="0">
+      </div>
+    </div>
+
+    <h2>Actual consumption & wastage</h2>
+    {% for line in lines %}
+    <div class="form-row" style="margin-bottom:8px">
+      <div style="flex:2">
+        <label>{{ line.item.name }} ({{ line.item.stock_uom.code }})</label>
+        <span class="small muted">Planned: {{ line.planned_qty }}</span>
+      </div>
+      <div>
+        <input type="number" name="actual_{{ line.item.id }}" step="0.001" min="0"
+               placeholder="Actual" value="{{ line.actual_qty|default:'' }}">
+      </div>
+      <div>
+        <input type="number" name="wastage_{{ line.item.id }}" step="0.001" min="0"
+               placeholder="Wastage" value="0">
+      </div>
+    </div>
+    {% endfor %}
+
+    <h2>Overheads (optional)</h2>
+    <div class="form-row">
+      <div><label>Labour (₹)</label><input type="number" name="overhead_LABOUR" step="0.01" min="0" value="0"></div>
+      <div><label>Power (₹)</label><input type="number" name="overhead_POWER" step="0.01" min="0" value="0"></div>
+      <div><label>Gas (₹)</label><input type="number" name="overhead_GAS" step="0.01" min="0" value="0"></div>
+      <div><label>Other (₹)</label><input type="number" name="overhead_OTHER" step="0.01" min="0" value="0"></div>
+    </div>
+
+    <button type="submit" class="btn btn-success" style="margin-top:14px">Complete Run & Post Output</button>
+  </form>
+</div>
+{% endblock %}

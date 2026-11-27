@@ -1,0 +1,34 @@
+{% extends 'base.html' %}
+{% block title %}Customer Ledger — OrderAudit{% endblock %}
+{% block content %}
+<h1>Customer Ledger</h1>
+<div class="grid grid-2">
+  {% for entry in data %}
+  <div class="card">
+    <h2>{{ entry.customer.name }} <span class="pill">{{ entry.customer.get_type_display }}</span></h2>
+    <p><strong>Outstanding: ₹{{ entry.outstanding }}</strong></p>
+    <div class="grid grid-4" style="margin-bottom:10px">
+      <div class="stat"><div class="label">0-30</div><div class="value" style="font-size:1rem">₹{{ entry.ageing_safe.d0_30 }}</div></div>
+      <div class="stat"><div class="label">31-60</div><div class="value" style="font-size:1rem">₹{{ entry.ageing_safe.d31_60 }}</div></div>
+      <div class="stat"><div class="label">61-90</div><div class="value" style="font-size:1rem">₹{{ entry.ageing_safe.d61_90 }}</div></div>
+      <div class="stat"><div class="label">90+</div><div class="value" style="font-size:1rem">₹{{ entry.ageing_safe.d90 }}</div></div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Invoice</th><th>Date</th><th class="num">Total</th><th class="num">Outstanding</th></tr></thead>
+        <tbody>
+          {% for inv in entry.invoices %}
+          <tr>
+            <td>{{ inv.number }}</td>
+            <td>{{ inv.date }}</td>
+            <td class="num">₹{{ inv.total }}</td>
+            <td class="num">₹{{ inv.get_outstanding }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

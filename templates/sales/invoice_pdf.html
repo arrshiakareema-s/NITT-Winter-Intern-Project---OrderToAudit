@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <style>
+    @page { size: A4; margin: 2cm; }
+    body { font-family: sans-serif; font-size: 11px; color: #111; }
+    .header { display: flex; justify-content: space-between; border-bottom: 2px solid #000; padding-bottom: 10px; }
+    .seller h1 { font-size: 20px; margin: 0 0 4px; }
+    .seller p { margin: 2px 0; }
+    .title { text-align: right; }
+    .title h2 { margin: 0 0 6px; font-size: 16px; }
+    .meta { width: 100%; margin: 14px 0; }
+    .meta td { padding: 3px 8px; vertical-align: top; }
+    table.lines { width: 100%; border-collapse: collapse; margin: 10px 0; }
+    table.lines th, table.lines td { border: 1px solid #333; padding: 5px 6px; font-size: 10px; }
+    table.lines th { background: #eee; }
+    .num { text-align: right; }
+    .totals { width: 40%; margin-left: auto; }
+    .totals td { padding: 3px 6px; font-size: 11px; }
+    .totals .grand td { font-weight: bold; font-size: 13px; border-top: 2px solid #000; }
+    .words { margin: 12px 0; font-style: italic; }
+    .footer { margin-top: 30px; display: flex; justify-content: space-between; }
+    .sign { text-align: center; margin-top: 60px; border-top: 1px dotted #333; width: 200px; padding-top: 4px; }
+    .bank { font-size: 10px; margin-top: 20px; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="seller">
+      <h1>{{ setting.seller_name }}</h1>
+      <p>{{ setting.seller_address|linebreaksbr }}</p>
+      <p>GSTIN: {{ setting.seller_gstin }} &nbsp; State Code: {{ setting.seller_state_code }}</p>
+    </div>
+    <div class="title">
+      <h2>TAX INVOICE</h2>
+      <p><strong>{{ invoice.number }}</strong></p>
+      <p>Date: {{ invoice.date|date:'d-m-Y' }}</p>
+    </div>
+  </div>
+
+  <table class="meta">
+    <tr>
+      <td>
+        <strong>Billed To:</strong><br>
+        {{ invoice.customer.name }}<br>
+        {{ invoice.customer.address|linebreaksbr }}<br>
+        GSTIN: {{ invoice.customer.gstin|default:'—' }}
+      </td>
+      <td>
+        <strong>Place of Supply:</strong> {{ invoice.place_of_supply }}<br>
+        <strong>Financial Year:</strong> {{ invoice.financial_year }}<br>
+        {% if is_intra_state %}<strong>Tax Type:</strong> CGST + SGST{% else %}<strong>Tax Type:</strong> IGST{% endif %}
+      </td>
+    </tr>
+  </table>
+
+  <table class="lines">
+    <thead>
+      <tr>
+        <th>#</th><th>Description</th><th>HSN</th><th class="num">Qty</th><th class="num">Rate</th>
+        <th class="num">Taxable</th><th>GST %</th>
+        {% if is_intra_state %}
+          <th class="num">CGST</th><th class="num">SGST</th>
+        {% else %}
+          <th class="num">IGST</th>
+        {% endif %}
+        <th class="num">Total</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for line in lines %}
+      <tr>
+        <td>{{ forloop.counter }}</td>
+        <td>{{ line.product.item.name }}</td>
+        <td>{{ line.hsn }}</td>
+        <td class="num">{{ line.qty }}</td>
+        <td class="num">{{ line.rate }}</td>
+        <td class="num">{{ line.taxable }}</td>
+        <td>{{ line.gst_rate }}%</td>
+        {% if is_intra_state %}
+          <td class="num">{{ line.cgst }}</td><td class="num">{{ line.sgst }}</td>
+        {% else %}
+          <td class="num">{{ line.igst }}</td>
+        {% endif %}
+        <td class="num">{{ line.get_total }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <table class="totals">
+    <tr><td>Taxable Value</td><td class="num">{{ invoice.taxable }}</td></tr>
+    {% if is_intra_state %}
+      <tr><td>CGST</td><td class="num">{{ invoice.cgst }}</td></tr>
+      <tr><td>SGST</td><td class="num">{{ invoice.sgst }}</td></tr>
+    {% else %}
+      <tr><td>IGST</td><td class="num">{{ invoice.igst }}</td></tr>
+    {% endif %}
+    {% if invoice.round_off %}
+      <tr><td>Round Off</td><td class="num">{{ invoice.round_off }}</td></tr>
+    {% endif %}
+    <tr class="grand"><td>Grand Total</td><td class="num">₹ {{ invoice.total }}</td></tr>
+  </table>
+
+  <p class="words"><strong>Amount in words:</strong> {{ amount_words }}</p>
+
+  <div class="footer">
+    <div>
+      <div class="sign">Authorised Signatory</div>
+    </div>
+    <div class="bank">
+      <strong>Bank Details:</strong><br>
+      {{ setting.bank_name }}<br>
+      A/c: {{ setting.bank_account }}<br>
+      IFSC: {{ setting.bank_ifsc }}
+    </div>
+  </div>
+</body>
+</html>
