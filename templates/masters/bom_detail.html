@@ -2,6 +2,11 @@
 {% block title %}BOM v{{ bom.version }} — {{ bom.product.item.name }}{% endblock %}
 {% block content %}
 <h1>BOM v{{ bom.version }} — {{ bom.product.item.name }}</h1>
+{% if is_admin %}
+<div class="actions">
+  <a href="{% url 'masters:bom_edit' bom.id %}" class="btn">Edit Lines</a>
+</div>
+{% endif %}
 
 <div class="card">
   <h2>Details</h2>

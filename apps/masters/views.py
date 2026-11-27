@@ -11,7 +11,8 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from apps.core.permissions import Role, role_required
-from apps.masters.models import Unit, Item, Product, Customer, Supplier, PriceList, Bom, BomLine
+from apps.masters.models import (Unit, Item, Product, Customer, Supplier,
+                                 PriceList, CustomerPrice, Bom, BomLine)
 
 
 @role_required(Role.ADMIN, Role.OWNER, Role.ACCOUNTANT)
@@ -101,3 +102,111 @@ def clone_bom(request, pk):
 def unit_list(request):
     units = Unit.objects.all()
     return render(request, 'masters/unit_list.html', {'units': units})
+
+
+@role_required(Role.ADMIN, Role.OWNER)
+def customer_create(request):
+    from apps.masters.forms import CustomerForm
+    from apps.core.models import log_audit
+    form = CustomerForm(request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        customer = form.save()
+        log_audit(request.user, 'Customer', customer.id, 'CREATE', after={
+            'name': customer.name, 'type': customer.type,
+        })
+        messages.success(request, f'Customer {customer.name} created.')
+        return redirect('masters:customer_list')
+    return render(request, 'masters/object_form.html', {
+        'title': 'New Customer', 'form': form,
+    })
+
+
+@role_required(Role.ADMIN, Role.OWNER)
+def customer_edit(request, pk):
+    from apps.masters.forms import CustomerForm
+    from apps.core.models import log_audit
+    customer = get_object_or_404(Customer, pk=pk)
+    before = {'name': customer.name, 'type': customer.type}
+    form = CustomerForm(request.POST or None, instance=customer)
+    if request.method == 'POST' and form.is_valid():
+        customer = form.save()
+        log_audit(request.user, 'Customer', customer.id, 'UPDATE',
+                  before=before, after={'name': customer.name, 'type': customer.type})
+        messages.success(request, f'Customer {customer.name} updated.')
+        return redirect('masters:customer_list')
+    return render(request, 'masters/object_form.html', {
+        'title': f'Edit {customer.name}', 'form': form,
+    })
+
+
+@role_required(Role.ADMIN, Role.OWNER)
+def product_create(request):
+    from apps.masters.forms import ProductCreateForm
+    from apps.core.models import log_audit
+    form = ProductCreateForm(request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        product = form.save()
+        log_audit(request.user, 'Product', product.id, 'CREATE', after={
+            'name': product.item.name, 'pack_size_g': str(product.pack_size_g),
+        })
+        messages.success(request, f'Product {product.item.name} created (item {product.item.code}).')
+        return redirect('masters:product_list')
+    return render(request, 'masters/object_form.html', {
+        'title': 'New Product (creates FG item)', 'form': form,
+    })
+
+
+@role_required(Role.ADMIN, Role.OWNER)
+def supplier_create(request):
+    from apps.masters.forms import SupplierForm
+    from apps.core.models import log_audit
+    form = SupplierForm(request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        supplier = form.save()
+        log_audit(request.user, 'Supplier', supplier.id, 'CREATE', after={'name': supplier.name})
+        messages.success(request, f'Supplier {supplier.name} created.')
+        return redirect('masters:supplier_list')
+    return render(request, 'masters/object_form.html', {
+        'title': 'New Supplier', 'form': form,
+    })
+
+
+@role_required(Role.ADMIN, Role.OWNER)
+def bom_edit(request, pk):
+    """Edit BOM header + lines inline."""
+    from django.forms import modelformset_factory
+    from apps.core.models import log_audit
+    bom = get_object_or_404(Bom, pk=pk)
+    BomLineFormSet = modelformset_factory(
+        BomLine, fields=['item', 'qty_per_batch', 'uom', 'notes'], extra=1, can_delete=True,
+    )
+    formset = BomLineFormSet(request.POST or None, queryset=bom.lines.all())
+    if request.method == 'POST' and formset.is_valid():
+        instances = formset.save(commit=False)
+        for line in instances:
+            line.bom = bom
+            line.save()
+        for removed in formset.deleted_objects:
+            removed.delete()
+        log_audit(request.user, 'Bom', bom.id, 'UPDATE', after={
+            'lines': [str(line.item.code) for line in bom.lines.all()],
+        })
+        messages.success(request, f'BOM v{bom.version} lines updated.')
+        return redirect('masters:bom_detail', pk=bom.id)
+    return render(request, 'masters/bom_edit.html', {'bom': bom, 'formset': formset})
+
+
+@role_required(Role.ADMIN, Role.OWNER)
+def customer_prices(request):
+    from apps.masters.forms import CustomerPriceForm
+    prices = CustomerPrice.objects.select_related('customer', 'product', 'price_list').order_by('customer', 'product')
+    form = CustomerPriceForm(request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        from apps.core.models import log_audit
+        cp = form.save()
+        log_audit(request.user, 'CustomerPrice', cp.id, 'CREATE', after={
+            'customer': cp.customer.name, 'product': cp.product.item.name, 'price': str(cp.price),
+        })
+        messages.success(request, f'Price {cp.price} saved for {cp.customer.name} / {cp.product.item.name}.')
+        return redirect('masters:customer_prices')
+    return render(request, 'masters/customer_prices.html', {'prices': prices, 'form': form})

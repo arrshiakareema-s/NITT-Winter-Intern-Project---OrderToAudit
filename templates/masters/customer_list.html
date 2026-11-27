@@ -2,6 +2,7 @@
 {% block title %}Customers — OrderAudit{% endblock %}
 {% block content %}
 <h1>Customers</h1>
+{% if is_admin %}<a href="{% url 'masters:customer_create' %}" class="btn">+ New Customer</a>{% endif %}
 <div class="card">
   <div class="table-wrap">
     <table>
