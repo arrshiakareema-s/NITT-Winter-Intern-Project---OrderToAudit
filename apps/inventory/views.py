@@ -55,5 +55,7 @@ def adjust_stock(request):
         messages.success(request, f'Adjustment posted for {item.code}.')
     except (Item.DoesNotExist, ValueError) as e:
         messages.error(request, str(e))
+    except (ArithmeticError, TypeError):
+        messages.error(request, 'Enter a quantity, e.g. -2.5 or 10.')
     
     return redirect('inventory:stock_summary')

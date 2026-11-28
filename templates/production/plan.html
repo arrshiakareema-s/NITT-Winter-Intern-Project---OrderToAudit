@@ -65,6 +65,6 @@ Shortfall = demand − sellable stock − output of planned/in-progress runs, ro
       </tbody>
     </table>
   </div>
-  <a href="{% url 'production:purchase_entry' %}" class="btn btn-sm btn-outline">Record a purchase</a>
+  {% if is_production %}<a href="{% url 'production:purchase_entry' %}" class="btn btn-sm btn-outline">Record a purchase</a>{% endif %}
 </div>
 {% endblock %}

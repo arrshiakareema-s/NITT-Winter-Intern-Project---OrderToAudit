@@ -12,7 +12,7 @@
       <tbody>
         {% for b in breakdowns %}
         <tr>
-          <td><a href="{% url 'production:run_detail' b.run.id %}">{{ b.run.code }}</a></td>
+          <td>{% if is_production or is_admin %}<a href="{% url 'production:run_detail' b.run.id %}">{{ b.run.code }}</a>{% else %}{{ b.run.code }}{% endif %}</td>
           <td>{{ b.run.product.item.name }}</td>
           <td class="num">₹{{ b.materials }}</td>
           <td class="num">₹{{ b.direct_overheads }}</td>

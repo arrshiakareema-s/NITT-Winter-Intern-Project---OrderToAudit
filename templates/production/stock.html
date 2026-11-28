@@ -27,7 +27,7 @@
 
 <div class="card">
   <h2>Stock Adjustment</h2>
-  <form method="post" action="{% url 'inventory:adjust_stock' %}">
+  <form method="post" action="{% url 'production:stock_adjustment' %}">
     {% csrf_token %}
     <div class="form-row">
       <div>

@@ -28,7 +28,7 @@
       </div>
       <div>
         <input type="number" name="actual_{{ line.item.id }}" step="0.001" min="0"
-               placeholder="{% translate "Actual" %}" value="{{ line.actual_qty|default:'' }}">
+               placeholder="{% translate "Actual" %}" value="{{ line.actual_qty|default:line.planned_qty }}">
       </div>
       <div>
         <input type="number" name="wastage_{{ line.item.id }}" step="0.001" min="0"
