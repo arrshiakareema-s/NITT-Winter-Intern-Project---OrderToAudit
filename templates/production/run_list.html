@@ -1,14 +1,15 @@
 {% extends 'base.html' %}
+{% load i18n %}
 {% block title %}Production Runs — OrderAudit{% endblock %}
 {% block content %}
-<h1>Production Runs</h1>
-<a href="{% url 'production:new_run' %}" class="btn">+ New Run</a>
+<h1>{% translate "Production Runs" %}</h1>
+<a href="{% url 'production:new_run' %}" class="btn">{% translate "+ New Run" %}</a>
 <div class="card" style="margin-top:12px">
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Code</th><th>Date</th><th>Product</th><th class="num">Batches</th>
-                  <th class="num">Expected</th><th class="num">Good</th><th class="num">Rejected</th>
-                  <th>Status</th><th>Flags</th></tr></thead>
+      <thead><tr><th>{% translate "Code" %}</th><th>{% translate "Date" %}</th><th>{% translate "Product" %}</th><th class="num">{% translate "Batches" %}</th>
+                  <th class="num">{% translate "Expected" %}</th><th class="num">{% translate "Good" %}</th><th class="num">{% translate "Rejected" %}</th>
+                  <th>{% translate "Status" %}</th><th>{% translate "Flags" %}</th></tr></thead>
       <tbody>
         {% for run in runs %}
         <tr>
@@ -20,10 +21,10 @@
           <td class="num">{{ run.good_output }}</td>
           <td class="num">{{ run.rejected_output }}</td>
           <td><span class="badge badge-{{ run.status }}">{{ run.get_status_display }}</span></td>
-          <td>{% if run.is_flagged or run.has_flagged_lines %}<span class="badge badge-flagged">FLAGGED</span>{% endif %}</td>
+          <td>{% if run.is_flagged or run.has_flagged_lines %}<span class="badge badge-flagged">{% translate "FLAGGED" %}</span>{% endif %}</td>
         </tr>
         {% empty %}
-        <tr><td colspan="9" class="muted">No runs yet.</td></tr>
+        <tr><td colspan="9" class="muted">{% translate "No runs yet." %}</td></tr>
         {% endfor %}
       </tbody>
     </table>

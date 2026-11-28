@@ -1,40 +1,41 @@
 {% extends 'base.html' %}
+{% load i18n %}
 {% block title %}Run {{ run.code }} — OrderAudit{% endblock %}
 {% block content %}
 <h1>Run {{ run.code }}</h1>
 
 <div class="grid grid-2">
   <div class="card">
-    <h2>Details</h2>
-    <p><strong>Product:</strong> {{ run.product.item.name }} ({{ run.product.pack_size_g }}g)</p>
+    <h2>{% translate "Details" %}</h2>
+    <p><strong>{% translate "Product:" %}</strong> {{ run.product.item.name }} ({{ run.product.pack_size_g }}g)</p>
     <p><strong>BOM:</strong> v{{ run.bom.version }} (yield {{ run.bom.expected_yield }}/batch)</p>
-    <p><strong>Batches:</strong> {{ run.batches }}</p>
-    <p><strong>Status:</strong> <span class="badge badge-{{ run.status }}">{{ run.get_status_display }}</span></p>
-    <p><strong>Expected output:</strong> {{ run.expected_output }} packets</p>
-    <p><strong>Good output:</strong> {{ run.good_output }} packets</p>
-    <p><strong>Rejected:</strong> {{ run.rejected_output }} packets</p>
-    <p><strong>Yield variance:</strong> {{ run.get_yield_variance_pct }}%</p>
-    {% if fg_batch %}<p><strong>FG batch:</strong> {{ fg_batch.batch_no }} — mfg {{ fg_batch.mfg_date }}, expiry {{ fg_batch.expiry_date }}</p>{% endif %}
+    <p><strong>{% translate "Batches:" %}</strong> {{ run.batches }}</p>
+    <p><strong>{% translate "Status:" %}</strong> <span class="badge badge-{{ run.status }}">{{ run.get_status_display }}</span></p>
+    <p><strong>{% translate "Expected output:" %}</strong> {{ run.expected_output }} {% translate "packets" %}</p>
+    <p><strong>{% translate "Good output:" %}</strong> {{ run.good_output }} {% translate "packets" %}</p>
+    <p><strong>{% translate "Rejected:" %}</strong> {{ run.rejected_output }} {% translate "packets" %}</p>
+    <p><strong>{% translate "Yield variance:" %}</strong> {{ run.get_yield_variance_pct }}%</p>
+    {% if fg_batch %}<p><strong>{% translate "FG batch:" %}</strong> {{ fg_batch.batch_no }} — mfg {{ fg_batch.mfg_date }}, expiry {{ fg_batch.expiry_date }}</p>{% endif %}
   </div>
   <div class="card">
-    <h2>Costs</h2>
-    <p><strong>Material cost:</strong> ₹{{ run.get_material_cost }}</p>
-    <p><strong>Direct overheads:</strong> ₹{{ run.get_direct_overhead_cost }}</p>
-    <p><strong>Pool share:</strong> ₹{{ run.get_pool_overhead_share }}</p>
-    <p><strong>Total cost:</strong> ₹{{ run.get_total_cost }}</p>
-    <p><strong>Cost per packet:</strong> ₹{{ run.get_cost_per_packet }}</p>
-    <p><strong>Selling price:</strong> ₹{{ run.product.default_price }}</p>
-    <p><strong>Margin:</strong> ₹{{ run.get_margin_per_packet }}</p>
+    <h2>{% translate "Costs" %}</h2>
+    <p><strong>{% translate "Material cost:" %}</strong> ₹{{ run.get_material_cost }}</p>
+    <p><strong>{% translate "Direct overheads:" %}</strong> ₹{{ run.get_direct_overhead_cost }}</p>
+    <p><strong>{% translate "Pool share:" %}</strong> ₹{{ run.get_pool_overhead_share }}</p>
+    <p><strong>{% translate "Total cost:" %}</strong> ₹{{ run.get_total_cost }}</p>
+    <p><strong>{% translate "Cost per packet:" %}</strong> ₹{{ run.get_cost_per_packet }}</p>
+    <p><strong>{% translate "Selling price:" %}</strong> ₹{{ run.product.default_price }}</p>
+    <p><strong>{% translate "Margin:" %}</strong> ₹{{ run.get_margin_per_packet }}</p>
   </div>
 </div>
 
 <div class="card">
-  <h2>Material Lines (planned vs actual)</h2>
+  <h2>{% translate "Material Lines (planned vs actual)" %}</h2>
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Item</th><th class="num">Planned</th><th class="num">Actual</th>
-                  <th class="num">Wastage</th><th class="num">Posted</th>
-                  <th class="num">Variance %</th><th>Flag</th></tr></thead>
+      <thead><tr><th>{% translate "Item" %}</th><th class="num">{% translate "Planned" %}</th><th class="num">{% translate "Actual" %}</th>
+                  <th class="num">{% translate "Wastage" %}</th><th class="num">{% translate "Posted" %}</th>
+                  <th class="num">{% translate "Variance %" %}</th><th>{% translate "Flag" %}</th></tr></thead>
       <tbody>
         {% for line in lines %}
         <tr>
@@ -44,7 +45,7 @@
           <td class="num">{{ line.wastage_qty }}</td>
           <td class="num">{{ line.posted_qty }}</td>
           <td class="num {% if line.flagged %}shortage{% endif %}">{{ line.variance_pct }}%</td>
-          <td>{% if line.flagged %}<span class="badge badge-flagged">FLAGGED</span>{% endif %}</td>
+          <td>{% if line.flagged %}<span class="badge badge-flagged">{% translate "FLAGGED" %}</span>{% endif %}</td>
         </tr>
         {% endfor %}
       </tbody>
@@ -54,7 +55,7 @@
 
 {% if run.overheads.exists %}
 <div class="card">
-  <h2>Overheads</h2>
+  <h2>{% translate "Overheads" %}</h2>
   {% for overhead in run.overheads.all %}
     <p>{{ overhead.get_kind_display }}: ₹{{ overhead.amount }}</p>
   {% endfor %}
@@ -66,15 +67,15 @@
   {% if run.status == 'PLANNED' %}
     <form method="post" action="{% url 'production:start_run' run.id %}">
       {% csrf_token %}
-      <button type="submit" class="btn">Start Run</button>
+      <button type="submit" class="btn">{% translate "Start Run" %}</button>
     </form>
   {% endif %}
   {% if run.status == 'IN_PROGRESS' or run.status == 'PLANNED' %}
-    <a href="{% url 'production:issue_form' run.id %}" class="btn btn-outline">Issue Materials</a>
-    <a href="{% url 'production:complete_form' run.id %}" class="btn btn-success">Complete Run</a>
+    <a href="{% url 'production:issue_form' run.id %}" class="btn btn-outline">{% translate "Issue Materials" %}</a>
+    <a href="{% url 'production:complete_form' run.id %}" class="btn btn-success">{% translate "Complete Run" %}</a>
   {% endif %}
   {% if run.status == 'COMPLETED' %}
-    <a href="{% url 'production:edit_run' run.id %}" class="btn btn-warning">Edit Run</a>
+    <a href="{% url 'production:edit_run' run.id %}" class="btn btn-warning">{% translate "Edit Run" %}</a>
   {% endif %}
 </div>
 {% endif %}
