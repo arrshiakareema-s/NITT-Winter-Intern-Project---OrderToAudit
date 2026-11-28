@@ -45,10 +45,78 @@ def get_stock_balance_by_batch(item: Item, batch: Batch = None) -> Decimal:
     return q3(result['total'] or Decimal('0'))
 
 
+def get_batch_balances(item: Item, as_of_date=None) -> list:
+    """
+    Positive per-batch balances for an item, in FEFO order.
+
+    Stock posted without a batch (opening stock carried forward, or items
+    that do not track batches) is returned as a single ``batch=None`` bucket
+    and is picked first: it is the oldest stock and carries no expiry.
+    Batches follow by expiry date, then batch number.
+    """
+    qs = StockMovement.objects.filter(item=item)
+    if as_of_date:
+        qs = qs.filter(date__lte=as_of_date)
+    rows = qs.values('batch_id').annotate(total=Sum('qty'))
+    totals = {r['batch_id']: q3(r['total'] or 0) for r in rows}
+
+    result = []
+    if totals.get(None, Decimal('0')) > 0:
+        result.append({'batch': None, 'qty': totals[None], 'expired': False})
+    batch_ids = [bid for bid, qty in totals.items() if bid is not None and qty > 0]
+    for batch in Batch.objects.filter(id__in=batch_ids).order_by('expiry_date', 'batch_no', 'id'):
+        expired = as_of_date is not None and batch.expiry_date < as_of_date
+        result.append({'batch': batch, 'qty': totals[batch.id], 'expired': expired})
+    return result
+
+
+def get_expired_balance(item: Item, as_of_date=None) -> Decimal:
+    """Quantity sitting in batches whose expiry date has passed."""
+    from django.utils import timezone
+    on = as_of_date or timezone.now().date()
+    return q3(sum(
+        (b['qty'] for b in get_batch_balances(item, on)
+         if b['batch'] is not None and b['batch'].expiry_date < on),
+        Decimal('0'),
+    ))
+
+
+def get_sellable_balance(item: Item, as_of_date=None) -> Decimal:
+    """On-hand quantity that may be dispatched: total minus expired batches."""
+    balance = get_stock_balance(item, as_of_date)
+    if not item.track_batch:
+        return balance
+    return q3(balance - get_expired_balance(item, as_of_date))
+
+
+def get_batch_stock_report(as_of_date=None, near_expiry_days: int = 7) -> list:
+    """Batch-wise stock with expiry status for every batch-tracked item."""
+    from django.utils import timezone
+    on = as_of_date or timezone.now().date()
+    rows = []
+    for item in Item.objects.filter(track_batch=True, is_active=True).order_by('code'):
+        for b in get_batch_balances(item, on):
+            batch = b['batch']
+            if batch is None:
+                rows.append({'item': item, 'batch': None, 'qty': b['qty'],
+                             'days_left': None, 'status': 'NO BATCH'})
+                continue
+            days_left = (batch.expiry_date - on).days
+            if days_left < 0:
+                status = 'EXPIRED'
+            elif days_left <= near_expiry_days:
+                status = 'NEAR EXPIRY'
+            else:
+                status = 'OK'
+            rows.append({'item': item, 'batch': batch, 'qty': b['qty'],
+                         'days_left': days_left, 'status': status})
+    return rows
+
+
 def get_available_to_promise(product) -> Decimal:
-    """FG on hand - quantity on approved but undispatched orders."""
+    """Sellable FG on hand (expired batches excluded) - approved undispatched qty."""
     from apps.sales.models import OrderLine, Order
-    fg_balance = get_stock_balance(product.item)
+    fg_balance = get_sellable_balance(product.item)
     reserved = OrderLine.objects.filter(
         order__status__in=[Order.Status.APPROVED, Order.Status.INVOICED],
         product=product,
@@ -100,7 +168,7 @@ def get_stock_ledger(item: Item, from_date=None, to_date=None, batch: Batch = No
         ledger.append({
             'movement': mv,
             'running_balance': q3(running_balance),
-            'running_value': q3(running_value),  # Using q3 for consistency
+            'running_value': running_value,  # money: sum of q2 values, exact
             'unit_cost': mv.unit_cost,
         })
     

@@ -14,6 +14,7 @@
     <p><strong>Good output:</strong> {{ run.good_output }} packets</p>
     <p><strong>Rejected:</strong> {{ run.rejected_output }} packets</p>
     <p><strong>Yield variance:</strong> {{ run.get_yield_variance_pct }}%</p>
+    {% if fg_batch %}<p><strong>FG batch:</strong> {{ fg_batch.batch_no }} — mfg {{ fg_batch.mfg_date }}, expiry {{ fg_batch.expiry_date }}</p>{% endif %}
   </div>
   <div class="card">
     <h2>Costs</h2>

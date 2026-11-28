@@ -243,6 +243,7 @@ def edit_posted_run(run: ProductionRun, user, new_actual_qty_by_item: dict,
             source_type=StockMovement.SourceType.PRODUCTION_RUN,
             source_id=run.id,
             user=user,
+            batch=inv_services.get_or_create_run_batch(run),
             notes=f'Output correction for run {run.code}: {reason}',
         )
         run.good_output = q3(good_output)

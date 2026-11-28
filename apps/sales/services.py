@@ -15,9 +15,9 @@ from apps.core.money import q2, q3
 from apps.inventory import services as inv_services
 
 
-class InsufficientStockError(Exception):
-    """Raised when dispatch would make stock negative."""
-    pass
+# One exception type for "stock would go negative", whether the check fails
+# in the dispatch pre-check here or deep in the ledger (FEFO / batch level).
+InsufficientStockError = inv_services.InsufficientStockError
 
 
 class OrderAlreadyExistsError(Exception):
@@ -333,9 +333,10 @@ def create_dispatch(invoice: Invoice, user, date=None, vehicle_no: str = '') -> 
         raise ValueError(f"Invoice {invoice.number} is already dispatched")
     
     # Check stock availability first
+    from apps.inventory.selectors import get_sellable_balance
     for line in invoice.lines.all():
-        from apps.inventory.selectors import get_stock_balance
-        balance = get_stock_balance(line.product.item, as_of_date=date)
+        # Expired batches are not sellable (FEFO picks unexpired stock only)
+        balance = get_sellable_balance(line.product.item, as_of_date=date)
         if line.qty > balance:
             raise InsufficientStockError(
                 f"Insufficient stock for {line.product.item.code}: {balance} available, {line.qty} needed"

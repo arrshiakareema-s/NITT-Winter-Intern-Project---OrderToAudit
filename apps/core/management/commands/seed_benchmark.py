@@ -67,6 +67,12 @@ class Command(BaseCommand):
             if created:
                 self.stdout.write(f"  + Item {code}")
 
+        # Finished goods are batch-tracked: each run creates a batch with an
+        # expiry date, dispatch picks first-expiry-first-out (FEFO).
+        if not items['FG-MURUKKU'].track_batch:
+            items['FG-MURUKKU'].track_batch = True
+            items['FG-MURUKKU'].save(update_fields=['track_batch'])
+
         # ---- Product ----
         product, created = Product.objects.get_or_create(
             item=items['FG-MURUKKU'],

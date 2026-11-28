@@ -60,6 +60,15 @@ def post_movement(
                 f"Insufficient stock for {item.code} as of {date}: "
                 f"{balance_at_date} available, trying to issue {abs(qty)}"
             )
+        # A batch-tagged issue must not overdraw its own batch.
+        if batch is not None:
+            from apps.inventory.selectors import get_stock_balance_by_batch
+            batch_balance = get_stock_balance_by_batch(item, batch)
+            if batch_balance + qty < 0:
+                raise InsufficientStockError(
+                    f"Insufficient stock in batch {batch.batch_no} of {item.code}: "
+                    f"{batch_balance} available, trying to issue {abs(qty)}"
+                )
     
     movement = StockMovement.objects.create(
         item=item,
@@ -172,9 +181,30 @@ def post_production_issue(production_run_line, user, date=None) -> StockMovement
     return movement
 
 
+def get_or_create_run_batch(run):
+    """
+    FG batch for a production run (batch-tracked items only).
+    Batch number = run code; mfg date = run date; expiry = run date +
+    product shelf life.
+    """
+    import datetime
+    fg_item = run.product.item
+    if not fg_item.track_batch:
+        return None
+    batch, _ = Batch.objects.get_or_create(
+        item=fg_item,
+        batch_no=run.code,
+        defaults={
+            'mfg_date': run.date,
+            'expiry_date': run.date + datetime.timedelta(days=run.product.shelf_life_days),
+        },
+    )
+    return batch
+
+
 @transaction.atomic
 def post_production_output(run, user, date=None) -> StockMovement:
-    """Post production output (finished good receipt)."""
+    """Post production output (finished good receipt), tagged with the run's batch."""
     from apps.production.models import ProductionRun
     if not isinstance(run, ProductionRun):
         raise ValueError("Expected ProductionRun")
@@ -198,8 +228,57 @@ def post_production_output(run, user, date=None) -> StockMovement:
         source_type=StockMovement.SourceType.PRODUCTION_RUN,
         source_id=run.id,
         user=user,
+        batch=get_or_create_run_batch(run),
         notes=f'Production output for run {run.code}: {good_output} packets',
     )
+
+
+def allocate_fefo(item: Item, qty: Decimal, date) -> list:
+    """
+    Split an issue of ``qty`` across batches, first-expiry-first-out.
+
+    Returns [(batch_or_None, qty), ...]. Expired batches (expiry before
+    ``date``) are never picked; raises InsufficientStockError when the
+    sellable stock does not cover ``qty``.
+    """
+    from apps.inventory.selectors import get_batch_balances
+    remaining = q3(qty)
+    allocations = []
+    for bucket in get_batch_balances(item, as_of_date=date):
+        if remaining <= 0:
+            break
+        if bucket['expired']:
+            continue
+        take = min(bucket['qty'], remaining)
+        allocations.append((bucket['batch'], q3(take)))
+        remaining = q3(remaining - take)
+    if remaining > 0:
+        sellable = q3(qty - remaining)
+        raise InsufficientStockError(
+            f"Insufficient sellable (unexpired) stock for {item.code}: "
+            f"{sellable} available, {q3(qty)} needed"
+        )
+    return allocations
+
+
+def split_value(total: Decimal, parts: list) -> list:
+    """
+    Split a money total across quantities pro rata so that the parts add
+    up to the total exactly (the last part takes the rounding remainder).
+    """
+    total = q2(total)
+    qty_total = sum(parts, Decimal('0'))
+    if qty_total == 0:
+        return [Decimal('0.00') for _ in parts]
+    values, running = [], Decimal('0')
+    for i, part in enumerate(parts):
+        if i == len(parts) - 1:
+            values.append(q2(total - running))
+        else:
+            v = q2(total * part / qty_total)
+            values.append(v)
+            running += v
+    return values
 
 
 @transaction.atomic
@@ -223,8 +302,14 @@ def post_cost_adjustment(item: Item, value: Decimal, source_type: str, source_id
 
 
 @transaction.atomic
-def post_sale_dispatch(dispatch_line, user, date=None) -> StockMovement:
-    """Post sale dispatch (negative FG qty at WAC)."""
+def post_sale_dispatch(dispatch_line, user, date=None) -> list:
+    """
+    Post sale dispatch: negative FG qty valued at WAC.
+
+    Batch-tracked items are picked first-expiry-first-out (FEFO): one ledger
+    row per batch drawn, values split so they add up exactly to qty x WAC.
+    Returns the list of movements posted.
+    """
     from apps.sales.models import DispatchLine
     if not isinstance(dispatch_line, DispatchLine):
         raise ValueError("Expected DispatchLine")
@@ -235,21 +320,32 @@ def post_sale_dispatch(dispatch_line, user, date=None) -> StockMovement:
     item = dispatch_line.product.item
     qty = q3(dispatch_line.qty)
     
-    # Value at current WAC
+    # Value at current WAC (batches carry quantity; valuation stays WAC)
     wac = get_item_wac(item, as_of_date=date)
     value = multiply_qty_rate(qty, wac)
     
-    return post_movement(
-        item=item,
-        date=date,
-        qty=-qty,
-        value=-value,
-        movement_type=StockMovement.MovementType.SALE_DISPATCH,
-        source_type=StockMovement.SourceType.DISPATCH,
-        source_id=dispatch_line.dispatch.id,
-        user=user,
-        notes=f'Dispatch {dispatch_line.dispatch.invoice.number}',
-    )
+    if item.track_batch:
+        allocations = allocate_fefo(item, qty, date)
+    else:
+        allocations = [(None, qty)]
+    values = split_value(value, [a[1] for a in allocations])
+    
+    movements = []
+    for (batch, part_qty), part_value in zip(allocations, values):
+        movements.append(post_movement(
+            item=item,
+            date=date,
+            qty=-part_qty,
+            value=-part_value,
+            movement_type=StockMovement.MovementType.SALE_DISPATCH,
+            source_type=StockMovement.SourceType.DISPATCH,
+            source_id=dispatch_line.dispatch.id,
+            user=user,
+            batch=batch,
+            notes=f'Dispatch {dispatch_line.dispatch.invoice.number}'
+                  + (f' (batch {batch.batch_no})' if batch else ''),
+        ))
+    return movements
 
 
 @transaction.atomic
@@ -270,24 +366,37 @@ def post_sales_return(credit_note, user, date=None) -> list:
     if not invoice.dispatches.exists():
         return []  # nothing left the factory
     
+    dispatch_ids = [str(d.id) for d in invoice.dispatches.all()]
     movements = []
     for line in invoice.lines.all():
         item = line.product.item
         qty = q3(line.qty)
         wac = get_item_wac(item, as_of_date=date)
         value = multiply_qty_rate(qty, wac)
-        movement = post_movement(
-            item=item,
-            date=date,
-            qty=qty,
-            value=value,
-            movement_type=StockMovement.MovementType.SALES_RETURN,
-            source_type=StockMovement.SourceType.CREDIT_NOTE,
-            source_id=credit_note.id,
-            user=user,
-            notes=f'Credit note {credit_note.number} return',
-        )
-        movements.append(movement)
+        # Goods come back into the batches they left from.
+        by_batch = {}
+        for mv in StockMovement.objects.filter(
+            item=item, source_type=StockMovement.SourceType.DISPATCH,
+            source_id__in=dispatch_ids,
+        ).select_related('batch'):
+            by_batch[mv.batch] = by_batch.get(mv.batch, Decimal('0')) - mv.qty
+        parts = [(b, q) for b, q in by_batch.items() if q > 0]
+        if not parts or sum((q for _, q in parts), Decimal('0')) != qty:
+            parts = [(None, qty)]
+        values = split_value(value, [q for _, q in parts])
+        for (batch, part_qty), part_value in zip(parts, values):
+            movements.append(post_movement(
+                item=item,
+                date=date,
+                qty=q3(part_qty),
+                value=part_value,
+                movement_type=StockMovement.MovementType.SALES_RETURN,
+                source_type=StockMovement.SourceType.CREDIT_NOTE,
+                source_id=credit_note.id,
+                user=user,
+                batch=batch,
+                notes=f'Credit note {credit_note.number} return',
+            ))
     
     return movements
 
