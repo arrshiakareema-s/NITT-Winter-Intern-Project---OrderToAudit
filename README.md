@@ -6,7 +6,7 @@ Tiruchirappalli internship task.
 
 ## Quick start
 LIVE LINK: https://orderaudit.onrender.com/  
-DEMO VIDEO: _add the unlisted YouTube/Drive link here_ (script: `docs/DEMO_SCRIPT.md`)
+DEMO VIDEO: https://drive.google.com/drive/folders/1L11zEcWu-b776jgrmzeLztxP6MGGvOIM?usp=sharing
 
 ```bash
 docker compose up          # one command: builds, migrates, seeds, serves
