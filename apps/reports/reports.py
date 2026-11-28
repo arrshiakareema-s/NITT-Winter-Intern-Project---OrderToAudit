@@ -242,38 +242,85 @@ def stock_summary_report(from_date=None, to_date=None):
 
 
 def stock_ledger_report(item_id=None, from_date=None, to_date=None):
+    """
+    Every movement with its running balance and source document.
+    One item when ``item_id`` is given, otherwise every item (grouped by
+    item, each with its own opening line and running balance).
+    """
     from apps.inventory.models import StockMovement
     from apps.masters.models import Item
     
-    if not item_id:
-        return ['Item', 'Date', 'Type', 'Qty In', 'Qty Out', 'Running Balance', 'Value', 'Source'], []
-    
-    item = Item.objects.get(pk=item_id)
-    qs = StockMovement.objects.filter(item=item).select_related('created_by')
-    if from_date:
-        qs = qs.filter(date__gte=from_date)
-    if to_date:
-        qs = qs.filter(date__lte=to_date)
-    qs = qs.order_by('date', 'created_at', 'id')
-    
-    opening = Decimal('0')
-    if from_date:
-        opening = StockMovement.objects.filter(item=item, date__lt=from_date).aggregate(
-            t=Sum('qty'))['t'] or Decimal('0')
-    
-    headers = ['Date', 'Type', 'Qty In', 'Qty Out', 'Running Balance', 'Value', 'Source', 'Created By']
+    headers = ['Item', 'Date', 'Type', 'Batch', 'Qty In', 'Qty Out', 'Running Balance',
+               'Value', 'Source', 'Created By']
+    items = Item.objects.filter(pk=item_id) if item_id else Item.objects.filter(is_active=True)
     rows = []
-    if opening != 0:
-        rows.append(['', 'Opening balance', opening, Decimal('0'), opening, '', '', ''])
-    
-    running = opening
-    for mv in qs:
-        running += mv.qty
-        qty_in = mv.qty if mv.qty > 0 else Decimal('0')
-        qty_out = abs(mv.qty) if mv.qty < 0 else Decimal('0')
-        rows.append([mv.date, mv.get_movement_type_display(), qty_in, qty_out,
-                     running, mv.value,
-                     f"{mv.get_source_type_display()}#{mv.source_id}", mv.created_by.username])
+    for item in items.order_by('type', 'code'):
+        qs = StockMovement.objects.filter(item=item).select_related('created_by', 'batch')
+        if from_date:
+            qs = qs.filter(date__gte=from_date)
+        if to_date:
+            qs = qs.filter(date__lte=to_date)
+        qs = qs.order_by('date', 'created_at', 'id')
+        
+        opening = Decimal('0')
+        if from_date:
+            opening = StockMovement.objects.filter(item=item, date__lt=from_date).aggregate(
+                t=Sum('qty'))['t'] or Decimal('0')
+        if opening != 0:
+            rows.append([item.code, '', 'Opening balance', '', opening, Decimal('0'), opening,
+                         '', '', ''])
+        running = opening
+        for mv in qs:
+            running += mv.qty
+            qty_in = mv.qty if mv.qty > 0 else Decimal('0')
+            qty_out = abs(mv.qty) if mv.qty < 0 else Decimal('0')
+            rows.append([item.code, mv.date, mv.get_movement_type_display(),
+                         mv.batch.batch_no if mv.batch else '', qty_in, qty_out,
+                         running, mv.value,
+                         f"{mv.get_source_type_display()}#{mv.source_id}", mv.created_by.username])
+    return headers, rows
+
+
+# ---------- Batch & expiry ----------
+
+def batch_stock_report(from_date=None, to_date=None):
+    """Batch-wise FG stock with mfg/expiry dates and FEFO status, as of ``to_date``."""
+    from apps.inventory.selectors import get_batch_stock_report
+    headers = ['Item', 'Batch', 'Mfg Date', 'Expiry', 'Days Left', 'Qty', 'Status']
+    rows = []
+    for r in get_batch_stock_report(as_of_date=to_date):
+        b = r['batch']
+        rows.append([r['item'].code, b.batch_no if b else '(opening, no batch)',
+                     b.mfg_date if b else '', b.expiry_date if b else '',
+                     r['days_left'] if r['days_left'] is not None else '',
+                     r['qty'], r['status']])
+    return headers, rows
+
+
+# ---------- Reorder / low stock ----------
+
+def reorder_report(from_date=None, to_date=None):
+    """
+    Raw and packaging items at or below reorder level, plus what the open
+    production plan still needs. Suggested purchase = (reorder level x 2)
+    + planned requirement - on hand, never negative.
+    """
+    from apps.inventory.selectors import get_stock_balance
+    from apps.masters.models import Item
+    from apps.production.planning import get_material_requirements
+    planned = {r['item'].id: r['required'] for r in get_material_requirements()}
+    headers = ['Item', 'Name', 'UOM', 'On Hand', 'Reorder Level', 'Planned Need',
+               'Suggested Purchase', 'Status']
+    rows = []
+    for item in Item.objects.filter(is_active=True).exclude(type=Item.Type.FG).select_related('stock_uom'):
+        on_hand = get_stock_balance(item, to_date)
+        need = planned.get(item.id, Decimal('0'))
+        low = item.reorder_level > 0 and on_hand < item.reorder_level
+        short_for_plan = need > on_hand
+        suggested = max(item.reorder_level * 2 + need - on_hand, Decimal('0')) if (low or short_for_plan) else Decimal('0')
+        status = 'SHORT FOR PLAN' if short_for_plan else ('REORDER' if low else 'OK')
+        rows.append([item.code, item.name, item.stock_uom.code, on_hand, item.reorder_level,
+                     need, suggested, status])
     return headers, rows
 
 

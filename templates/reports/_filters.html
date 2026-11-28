@@ -1,0 +1,16 @@
+<div class="filter-bar no-print">
+  <form method="get" class="flex">
+    {% if selected_item %}<input type="hidden" name="item_id" value="{{ selected_item }}">{% endif %}
+    <label>Month <input type="month" name="month" value="{{ request.GET.month }}" style="width:auto"></label>
+    <span class="muted small">or</span>
+    <label>From <input type="date" name="from" value="{% if not request.GET.month %}{{ from_date|date:'Y-m-d' }}{% endif %}" style="width:auto"></label>
+    <label>To <input type="date" name="to" value="{% if not request.GET.month %}{{ to_date|date:'Y-m-d' }}{% endif %}" style="width:auto"></label>
+    <button type="submit" class="btn btn-sm">Filter</button>
+  </form>
+  {% with q=request.GET.urlencode %}
+  <a href="?{{ q }}{% if q %}&amp;{% endif %}format=xlsx" class="btn btn-sm btn-outline">XLSX</a>
+  <a href="?{{ q }}{% if q %}&amp;{% endif %}format=csv" class="btn btn-sm btn-outline">CSV</a>
+  <a href="?{{ q }}{% if q %}&amp;{% endif %}format=pdf" class="btn btn-sm btn-outline">PDF</a>
+  {% endwith %}
+</div>
+<p class="small muted">Period: {{ period }}</p>

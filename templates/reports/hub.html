@@ -2,17 +2,41 @@
 {% block title %}Reports — OrderAudit{% endblock %}
 {% block content %}
 <h1>Reports Hub</h1>
+
+<div class="card">
+  <h2>Month-end pack for the auditor</h2>
+  <p class="small muted">One Excel workbook: cover sheet (period, stock identity check), sales register, customer/product-wise sales,
+    GST summary sections (GSTR-1 / 3B map), purchase register, stock summary, full stock ledger, batch &amp; expiry stock,
+    production variance, cost per packet, collections and outstanding with ageing.</p>
+  <form method="get" action="{% url 'reports:audit_pack' %}" class="flex">
+    <label>Month <input type="month" name="month" value="{{ this_month }}" style="width:auto" required></label>
+    <button type="submit" class="btn">Download audit pack (XLSX)</button>
+  </form>
+  <form method="get" action="{% url 'integrations:tally_export' %}" class="flex" style="margin-top:8px">
+    <label>From <input type="date" name="from" style="width:auto"></label>
+    <label>To <input type="date" name="to" style="width:auto"></label>
+    <button type="submit" class="btn btn-outline">Tally XML (sales, credit notes, receipts, purchases)</button>
+  </form>
+</div>
+
+<h2>Sales &amp; GST</h2>
 <div class="grid grid-2">
   <a href="{% url 'reports:sales_register' %}" class="btn btn-outline">Sales Register</a>
   <a href="{% url 'reports:customer_wise' %}" class="btn btn-outline">Customer-wise Sales</a>
   <a href="{% url 'reports:product_wise' %}" class="btn btn-outline">Product-wise Sales</a>
   <a href="{% url 'reports:gst_summary' %}" class="btn btn-outline">GST Summary (GSTR-1/3B map)</a>
+  <a href="{% url 'reports:collections' %}" class="btn btn-outline">Collections</a>
+  <a href="{% url 'reports:outstanding' %}" class="btn btn-outline">Outstanding &amp; Ageing</a>
+</div>
+
+<h2>Stock, production &amp; cost</h2>
+<div class="grid grid-2">
   <a href="{% url 'reports:purchase_register' %}" class="btn btn-outline">Purchase Register</a>
   <a href="{% url 'reports:stock_summary' %}" class="btn btn-outline">Stock Summary</a>
   <a href="{% url 'reports:stock_ledger' %}" class="btn btn-outline">Stock Ledger</a>
-  <a href="{% url 'reports:production_report' %}" class="btn btn-outline">Production Report</a>
+  <a href="{% url 'reports:batch_stock' %}" class="btn btn-outline">Batch &amp; Expiry Stock</a>
+  <a href="{% url 'reports:reorder' %}" class="btn btn-outline">Reorder &amp; Low Stock</a>
+  <a href="{% url 'reports:production_report' %}" class="btn btn-outline">Production Report (planned vs actual)</a>
   <a href="{% url 'reports:cost_report' %}" class="btn btn-outline">Cost per Packet</a>
-  <a href="{% url 'reports:collections' %}" class="btn btn-outline">Collections</a>
-  <a href="{% url 'reports:outstanding' %}" class="btn btn-outline">Outstanding & Ageing</a>
 </div>
 {% endblock %}

@@ -3,9 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <style>
-    @page { size: A4 landscape; margin: 1.5cm; }
+    @page { size: A4 landscape; margin: 1.5cm;
+            @bottom-right { content: "Page " counter(page) " of " counter(pages); font-size: 8px; } }
     body { font-family: sans-serif; font-size: 9px; }
-    h1 { font-size: 14px; }
+    h1 { font-size: 14px; margin: 0 0 2px; }
+    h2 { font-size: 11px; margin: 14px 0 4px; }
+    .meta { color: #333; margin-bottom: 8px; }
     table { width: 100%; border-collapse: collapse; }
     th, td { border: 1px solid #444; padding: 3px 5px; }
     th { background: #eee; }
@@ -14,14 +17,20 @@
 </head>
 <body>
   <h1>{{ title }}</h1>
-  <table>
-    <thead><tr>{% for header in headers %}<th>{{ header }}</th>{% endfor %}</tr></thead>
-    <tbody>
-      {% for row in rows %}
-      <tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>
-      {% endfor %}
-    </tbody>
-  </table>
+  <div class="meta">{{ seller_name }}{% if seller_gstin %} — GSTIN {{ seller_gstin }}{% endif %}<br>Period: {{ period|default:"All dates" }}</div>
+  {% for section in sections %}
+    {% if section.title %}<h2>{{ section.title }}</h2>{% endif %}
+    <table>
+      <thead><tr>{% for header in section.headers %}<th>{{ header }}</th>{% endfor %}</tr></thead>
+      <tbody>
+        {% for row in section.rows %}
+        <tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>
+        {% empty %}
+        <tr><td colspan="{{ section.headers|length }}">No data.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% endfor %}
   <div class="footer">Generated {{ generated_at|date:'Y-m-d H:i' }} — OrderAudit</div>
 </body>
 </html>

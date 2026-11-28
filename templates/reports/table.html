@@ -6,6 +6,9 @@
 {% if items %}
 <div class="filter-bar">
   <form method="get" class="flex">
+    {% if request.GET.month %}<input type="hidden" name="month" value="{{ request.GET.month }}">{% endif %}
+    {% if from_date %}<input type="hidden" name="from" value="{{ from_date|date:'Y-m-d' }}">{% endif %}
+    {% if to_date %}<input type="hidden" name="to" value="{{ to_date|date:'Y-m-d' }}">{% endif %}
     <select name="item_id" onchange="this.form.submit()">
       <option value="">All items</option>
       {% for item in items %}
@@ -16,16 +19,7 @@
 </div>
 {% endif %}
 
-<div class="filter-bar no-print">
-  <form method="get" class="flex">
-    <label>From <input type="date" name="from" style="width:auto"></label>
-    <label>To <input type="date" name="to" style="width:auto"></label>
-    <button type="submit" class="btn btn-sm">Filter</button>
-  </form>
-  <a href="?{% if request.GET.from %}from={{ request.GET.from }}&{% endif %}{% if request.GET.to %}to={{ request.GET.to }}&{% endif %}format=xlsx" class="btn btn-sm btn-outline">XLSX</a>
-  <a href="?{% if request.GET.from %}from={{ request.GET.from }}&{% endif %}{% if request.GET.to %}to={{ request.GET.to }}&{% endif %}format=csv" class="btn btn-sm btn-outline">CSV</a>
-  <a href="?{% if request.GET.from %}from={{ request.GET.from }}&{% endif %}{% if request.GET.to %}to={{ request.GET.to }}&{% endif %}format=pdf" class="btn btn-sm btn-outline">PDF</a>
-</div>
+{% include 'reports/_filters.html' %}
 
 <div class="card">
   <div class="table-wrap">

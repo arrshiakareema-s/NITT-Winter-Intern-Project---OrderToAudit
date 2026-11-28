@@ -43,6 +43,10 @@ def reset_benchmark():
     from apps.inventory.models import StockMovement
     from apps.core.models import DocSequence, AuditLog
 
+    from apps.integrations.models import EInvoice
+    from apps.inventory.models import Batch
+
+    EInvoice.objects.all().delete()
     PaymentAllocation.objects.all().delete()
     Payment.objects.all().delete()
     CreditNote.objects.all().delete()
@@ -57,6 +61,7 @@ def reset_benchmark():
     Purchase.objects.all().delete()
     # Keep OPENING movements; delete the rest (ledger stays consistent)
     StockMovement.objects.exclude(movement_type=StockMovement.MovementType.OPENING).delete()
+    Batch.objects.filter(movements__isnull=True).delete()
     DocSequence.objects.all().delete()
     AuditLog.objects.all().delete()
     from django.db import connection
@@ -228,6 +233,19 @@ def run_benchmark() -> dict:
     results['cost_per_packet'] = run.get_cost_per_packet()
     results['margin_per_packet'] = run.get_margin_per_packet()
     
+    # ---- Stretch: FEFO batch picks and production plan ----
+    from apps.inventory.models import StockMovement
+    picks = StockMovement.objects.filter(
+        movement_type=StockMovement.MovementType.SALE_DISPATCH, item=murukku.item,
+    ).select_related('batch').order_by('id')
+    results['dispatch_batches'] = [
+        (m.batch.batch_no if m.batch else 'OPENING', -m.qty) for m in picks
+    ]
+    from apps.production.planning import get_production_plan
+    plan = next(r for r in get_production_plan() if r['product'] == murukku)
+    results['plan_shortfall'] = plan['shortfall']
+    results['plan_batches'] = plan['batches']
+    
     return results
 
 
@@ -273,6 +291,12 @@ def print_results(results: dict):
          q2(results['cost_per_packet']) == Decimal('31.14')),
         ('Margin per packet', '18.86', f"{results['margin_per_packet']}",
          results['margin_per_packet'] == Decimal('18.86')),
+        ('FEFO picks for Retailer A', 'opening 50, then run batch 100',
+         ', '.join(f"{b}:{q}" for b, q in results['dispatch_batches']),
+         [q for _, q in results['dispatch_batches']] == [Decimal('50'), Decimal('100')]),
+        ('Plan for Distributor B shortfall', '32 short -> 1 batch',
+         f"{results['plan_shortfall']} short -> {results['plan_batches']} batch",
+         results['plan_batches'] == Decimal('1')),
     ]
     
     for row in table:
