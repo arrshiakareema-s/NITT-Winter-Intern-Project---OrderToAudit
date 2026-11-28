@@ -19,6 +19,7 @@
     {% if is_salesman %}
       <a href="{% url 'sales:new_order' %}">{% translate "New Order" %}</a>
       <a href="{% url 'sales:my_orders' %}">{% translate "My Orders" %}</a>
+      <a href="{% url 'field:visit_log' %}">{% translate "Visits" %}</a>
     {% endif %}
     {% if is_admin %}
       <a href="{% url 'sales:order_inbox' %}">{% translate "Inbox" %}</a>

@@ -14,6 +14,9 @@ msgstr "புதிய ஆர்டர்"
 msgid "My Orders"
 msgstr "என் ஆர்டர்கள்"
 
+msgid "Visits"
+msgstr "வருகைகள்"
+
 msgid "Inbox"
 msgstr "வந்த ஆர்டர்கள்"
 

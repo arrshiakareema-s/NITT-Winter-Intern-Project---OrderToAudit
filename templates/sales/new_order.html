@@ -8,7 +8,7 @@
   <select id="customer-select">
     <option value="">Select customer…</option>
     {% for c in customers %}
-      <option value="{{ c.id }}">{{ c.name }} ({{ c.get_type_display }})</option>
+      <option value="{{ c.id }}" {% if c.id|stringformat:'s' == preselect_customer %}selected{% endif %}>{{ c.name }} ({{ c.get_type_display }})</option>
     {% endfor %}
   </select>
 </div>

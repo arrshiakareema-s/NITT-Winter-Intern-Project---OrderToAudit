@@ -54,6 +54,13 @@ class TestNoFloatRule:
         'apps/costing/services.py',
         'apps/purchasing/models.py',
         'apps/purchasing/services.py',
+        'apps/production/planning.py',
+    ]
+    # Exports that serialise money: no float() calls (their schema version
+    # strings like '1.1' would trip the literal check, so only this one applies)
+    EXPORT_MODULES = [
+        'apps/integrations/einvoice.py',
+        'apps/integrations/tally.py',
     ]
     
     def test_no_float_in_money_tax_stock_code(self):
@@ -64,7 +71,7 @@ class TestNoFloatRule:
         pattern = re.compile(r'\bfloat\s*\(')
         
         violations = []
-        for module in self.MODULES:
+        for module in self.MODULES + self.EXPORT_MODULES:
             path = base / module
             if not path.exists():
                 continue

@@ -47,6 +47,7 @@ def new_order(request):
     return render(request, 'sales/new_order.html', {
         'customers': customers,
         'products': products,
+        'preselect_customer': request.GET.get('customer', ''),  # from a visit check-in
     })
 
 

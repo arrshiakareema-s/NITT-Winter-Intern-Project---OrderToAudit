@@ -23,6 +23,7 @@ urlpatterns = [
     path('reports/', include('apps.reports.urls', namespace='reports')),
     path('dashboard/', include('apps.dashboard.urls', namespace='dashboard')),
     path('pwa/', include('apps.pwa.urls', namespace='pwa')),
+    path('field/', include('apps.field.urls', namespace='field')),
     path('integrations/', include('apps.integrations.urls', namespace='integrations')),
 ]
 
