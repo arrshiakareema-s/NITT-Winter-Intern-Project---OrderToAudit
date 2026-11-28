@@ -94,10 +94,10 @@ def submit_order(request):
         except sales_services.OrderAlreadyExistsError:
             existing = Order.objects.get(client_uuid=client_uuid)
             messages.info(request, f'Order {existing.order_no} was already submitted.')
-            return redirect('sales:order_detail', pk=existing.id)
+            return _after_submit_redirect(request, existing)
         
         messages.success(request, f'Order {order.order_no} submitted.')
-        return redirect('sales:order_detail', pk=order.id)
+        return _after_submit_redirect(request, order)
     except (Customer.DoesNotExist, Product.DoesNotExist, ValueError, json.JSONDecodeError) as e:
         messages.error(request, f'Invalid order data: {e}')
         return redirect('sales:new_order')
@@ -450,6 +450,13 @@ def audit_log_list(request):
     from apps.core.models import AuditLog
     logs = AuditLog.objects.select_related('user').order_by('-timestamp')[:200]
     return render(request, 'sales/audit_log.html', {'logs': logs})
+
+
+def _after_submit_redirect(request, order):
+    """Admin/Owner land on the order detail; a salesman (who cannot open it) on My Orders."""
+    if user_has_any_role(request.user, [Role.ADMIN, Role.OWNER]):
+        return redirect('sales:order_detail', pk=order.id)
+    return redirect('sales:my_orders')
 
 
 # ---------- Offline sync endpoint (PWA) ----------
