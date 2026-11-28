@@ -228,8 +228,17 @@ msgstr "திட்டமிட்டது"
 msgid "Posted"
 msgstr "பதிவானது"
 
-msgid "Variance %"
-msgstr "வேறுபாடு %"
+msgid "Variance"
+msgstr "வேறுபாடு"
+
+msgid "Run"
+msgstr "உற்பத்தி ஓட்டம்"
+
+msgid "mfg"
+msgstr "தயாரிப்பு"
+
+msgid "expiry"
+msgstr "காலாவதி"
 
 msgid "Flag"
 msgstr "எச்சரிக்கை"

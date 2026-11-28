@@ -2,7 +2,7 @@
 {% load i18n %}
 {% block title %}Run {{ run.code }} — OrderAudit{% endblock %}
 {% block content %}
-<h1>Run {{ run.code }}</h1>
+<h1>{% translate "Run" %} {{ run.code }}</h1>
 
 <div class="grid grid-2">
   <div class="card">
@@ -15,7 +15,7 @@
     <p><strong>{% translate "Good output:" %}</strong> {{ run.good_output }} {% translate "packets" %}</p>
     <p><strong>{% translate "Rejected:" %}</strong> {{ run.rejected_output }} {% translate "packets" %}</p>
     <p><strong>{% translate "Yield variance:" %}</strong> {{ run.get_yield_variance_pct }}%</p>
-    {% if fg_batch %}<p><strong>{% translate "FG batch:" %}</strong> {{ fg_batch.batch_no }} — mfg {{ fg_batch.mfg_date }}, expiry {{ fg_batch.expiry_date }}</p>{% endif %}
+    {% if fg_batch %}<p><strong>{% translate "FG batch:" %}</strong> {{ fg_batch.batch_no }} — {% translate "mfg" %} {{ fg_batch.mfg_date }}, {% translate "expiry" %} {{ fg_batch.expiry_date }}</p>{% endif %}
   </div>
   <div class="card">
     <h2>{% translate "Costs" %}</h2>
@@ -35,7 +35,7 @@
     <table>
       <thead><tr><th>{% translate "Item" %}</th><th class="num">{% translate "Planned" %}</th><th class="num">{% translate "Actual" %}</th>
                   <th class="num">{% translate "Wastage" %}</th><th class="num">{% translate "Posted" %}</th>
-                  <th class="num">{% translate "Variance %" %}</th><th>{% translate "Flag" %}</th></tr></thead>
+                  <th class="num">{% translate "Variance" %} %</th><th>{% translate "Flag" %}</th></tr></thead>
       <tbody>
         {% for line in lines %}
         <tr>
