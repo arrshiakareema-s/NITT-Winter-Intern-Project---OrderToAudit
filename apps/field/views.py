@@ -46,7 +46,11 @@ def visit_log(request):
 @role_required(Role.SALESMAN)
 @require_POST
 def check_in_view(request):
-    customer = get_object_or_404(get_accessible_customers(request.user), pk=request.POST.get('customer_id'))
+    customer_id = request.POST.get('customer_id', '')
+    if not customer_id.isdigit():
+        messages.error(request, 'Pick a customer to check in at.')
+        return redirect('field:visit_log')
+    customer = get_object_or_404(get_accessible_customers(request.user), pk=int(customer_id))
     try:
         visit = services.check_in(
             request.user, customer,

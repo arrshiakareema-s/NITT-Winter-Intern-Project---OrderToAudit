@@ -97,19 +97,21 @@ def issue_form(request, pk):
 def issue_materials_view(request, pk):
     run = get_object_or_404(ProductionRun, pk=pk)
     
-    actual_qty_by_item = {}
-    for key, value in request.POST.items():
-        if key.startswith('actual_'):
-            item_id = int(key.split('_')[1])
-            actual_qty_by_item[item_id] = Decimal(value)
-    
     try:
+        actual_qty_by_item = {}
+        for key, value in request.POST.items():
+            if key.startswith('actual_') and value.strip():  # blank = leave this line as is
+                item_id = int(key.split('_')[1])
+                actual_qty_by_item[item_id] = Decimal(value)
         production_services.issue_materials(run, request.user, actual_qty_by_item)
         messages.success(request, f'Materials issued for run {run.code}.')
     except ValueError as e:
         messages.error(request, str(e))
     except inv_services.InsufficientStockError as e:
         messages.error(request, str(e))
+    except decimal.InvalidOperation:
+        messages.error(request, 'Enter a number for every quantity.')
+        return redirect('production:issue_form', pk=pk)
     
     return redirect('production:run_detail', pk=pk)
 
@@ -126,25 +128,24 @@ def complete_form(request, pk):
 def complete_run_view(request, pk):
     run = get_object_or_404(ProductionRun, pk=pk)
     
-    good_output = Decimal(request.POST.get('good_output', '0'))
-    rejected_output = Decimal(request.POST.get('rejected_output', '0'))
-    
-    actual_qty_by_item = {}
-    wastage_by_item = {}
-    for key, value in request.POST.items():
-        if key.startswith('actual_'):
-            item_id = int(key.split('_')[1])
-            actual_qty_by_item[item_id] = Decimal(value)
-        elif key.startswith('wastage_'):
-            item_id = int(key.split('_')[1])
-            wastage_by_item[item_id] = Decimal(value)
-    
-    overheads = []
-    overhead_kinds = [k[0] for k in RunOverhead.Kind.choices]
-    for kind in overhead_kinds:
-        amount = request.POST.get(f'overhead_{kind}', '')
-        if amount:
-            overheads.append({'kind': kind, 'amount': Decimal(amount)})
+    try:
+        good_output = Decimal(request.POST.get('good_output') or '0')
+        rejected_output = Decimal(request.POST.get('rejected_output') or '0')
+        actual_qty_by_item = {}
+        wastage_by_item = {}
+        for key, value in request.POST.items():
+            if key.startswith('actual_') and value.strip():  # blank = keep what was issued
+                actual_qty_by_item[int(key.split('_')[1])] = Decimal(value)
+            elif key.startswith('wastage_'):
+                wastage_by_item[int(key.split('_')[1])] = Decimal(value or '0')
+        overheads = []
+        for kind, _ in RunOverhead.Kind.choices:
+            amount = request.POST.get(f'overhead_{kind}', '')
+            if amount:
+                overheads.append({'kind': kind, 'amount': Decimal(amount)})
+    except (decimal.InvalidOperation, ValueError):
+        messages.error(request, 'Enter a number for every quantity and amount.')
+        return redirect('production:complete_form', pk=pk)
     
     try:
         production_services.complete_run(
@@ -179,9 +180,13 @@ def edit_run_view(request, pk):
 def edit_run_post_view(request, pk):
     run = get_object_or_404(ProductionRun, pk=pk)
     actual = {}
-    for key, value in request.POST.items():
-        if key.startswith('actual_') and value.strip():
-            actual[int(key.split('_')[1])] = Decimal(value)
+    try:
+        for key, value in request.POST.items():
+            if key.startswith('actual_') and value.strip():
+                actual[int(key.split('_')[1])] = Decimal(value)
+    except (ValueError, decimal.InvalidOperation):
+        messages.error(request, 'Enter a number for every quantity.')
+        return redirect('production:edit_run', pk=pk)
     
     good_output_raw = request.POST.get('good_output', '').strip()
     reason = request.POST.get('reason', '')
@@ -294,6 +299,8 @@ def stock_adjustment_view(request):
         messages.success(request, f'Adjustment posted for {item.code}.')
     except (Item.DoesNotExist, ValueError) as e:
         messages.error(request, str(e))
+    except (decimal.InvalidOperation, TypeError):
+        messages.error(request, 'Enter a quantity, e.g. -2.5 or 10.')
     
     return redirect('production:stock')
 
@@ -321,7 +328,7 @@ def create_monthly_overhead_view(request):
         month = timezone.datetime.strptime(month_str, '%Y-%m-%d').date()
         costing_services.add_monthly_overhead(month, kind, Decimal(amount), request.user)
         messages.success(request, 'Monthly overhead added.')
-    except ValueError as e:
+    except (ValueError, TypeError, decimal.InvalidOperation) as e:
         messages.error(request, str(e))
     
     return redirect('production:overhead_entry')

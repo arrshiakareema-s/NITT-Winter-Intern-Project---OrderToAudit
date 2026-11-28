@@ -98,3 +98,18 @@ class TestAnonymous:
                     'reports:hub', 'dashboard:home']:
             response = client.get(reverse(url))
             assert response.status_code == 302, f"{url} should redirect anonymous users"
+
+class TestSalesmanSubmitRedirect:
+    def test_submit_lands_on_page_salesman_can_open(self, client, seeded):
+        import json
+        from apps.masters.models import Customer, Product
+        client = _login(client, seeded['users'], 'salesman_a')
+        customer = Customer.objects.filter(assigned_salesman=seeded['users']['salesman_a']).first()
+        product = Product.objects.filter(is_active=True).first()
+        resp = client.post(reverse('sales:submit_order'), {
+            'customer_id': customer.id,
+            'lines': json.dumps([{'product_id': product.id, 'uom': 'PACKET',
+                                  'qty': 1, 'price': str(product.default_price)}]),
+        }, follow=True)
+        assert resp.status_code == 200, "salesman must not hit a 403 after submitting"
+        assert resp.redirect_chain[-1][0] == reverse('sales:my_orders')

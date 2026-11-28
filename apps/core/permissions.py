@@ -5,7 +5,6 @@ Uses Django groups; enforce in decorator and queryset scoping.
 
 from functools import wraps
 from django.shortcuts import redirect
-from django.contrib import messages
 from django.http import HttpResponseForbidden
 from django.urls import reverse
 
@@ -50,7 +49,6 @@ def role_required(*roles):
             if not request.user.is_authenticated:
                 return redirect(f"{reverse('login')}?next={request.path}")
             if not user_has_any_role(request.user, roles):
-                messages.error(request, 'You do not have permission to access this page.')
                 return HttpResponseForbidden('Permission denied')
             return view_func(request, *args, **kwargs)
         return wrapper
@@ -65,7 +63,6 @@ class RoleRequiredMixin:
         if not request.user.is_authenticated:
             return redirect(f"{reverse('login')}?next={request.path}")
         if not user_has_any_role(request.user, self.allowed_roles):
-            messages.error(request, 'You do not have permission to access this page.')
             return HttpResponseForbidden('Permission denied')
         return super().dispatch(request, *args, **kwargs)
 
