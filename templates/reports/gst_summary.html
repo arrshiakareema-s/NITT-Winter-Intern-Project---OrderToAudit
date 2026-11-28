@@ -4,13 +4,7 @@
 <h1>GST Summary</h1>
 <p class="small muted">Laid out to map to GSTR-1 (B2B, B2C, HSN summary, credit notes) and GSTR-3B 3.1(a) totals.</p>
 
-<div class="filter-bar">
-  <form method="get" class="flex">
-    <label>From <input type="date" name="from" style="width:auto"></label>
-    <label>To <input type="date" name="to" style="width:auto"></label>
-    <button type="submit" class="btn btn-sm">Filter</button>
-  </form>
-</div>
+{% include 'reports/_filters.html' %}
 
 <div class="card">
   <h2>Outward Supply by Rate (GSTR-3B 3.1(a))</h2>

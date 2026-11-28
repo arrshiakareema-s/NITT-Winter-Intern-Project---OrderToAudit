@@ -64,3 +64,21 @@ reasonable option was chosen and documented here.
   (2026-11-01) so ageing buckets are sane.
 - `seed_benchmark` is idempotent: it skips opening-stock posting if OPENING
   movements already exist.
+
+## Batches, planning and integrations
+- **Finished goods are batch-tracked; raw materials are not.** One batch per
+  production run (batch no = run code), expiry = run date + product shelf life
+  (Murukku: 45 days). Opening FG stock has no batch details in the brief, so it
+  is held as one unbatched bucket, picked first and treated as non-expiring.
+- **Expired stock is not sellable**: it stays on the books (write it off with a
+  reasoned adjustment) but is excluded from available-to-promise and dispatch.
+- **Planning rounds up to whole batches** of the active BOM and counts runs
+  already planned or in progress, so pressing "Plan" twice does not double up.
+- **Suggested purchase** = 2 × reorder level + planned need − on hand.
+- **e-Invoice and e-Way Bill are optional** at this turnover (e-invoice above
+  ₹5 crore aggregate turnover; e-way bill above ₹50,000 per consignment). The
+  government APIs are mocked; Pin codes are read from the address text.
+- **Tally**: one-way export; purchases go to a single "Purchases" ledger with no
+  input GST because purchase bills are recorded at the ex-tax rate in the brief.
+- **Visits**: a shop's location is learnt from the first check-in with GPS
+  accuracy ≤ 100 m; check-ins further than 300 m are flagged, not blocked.

@@ -22,6 +22,7 @@ urlpatterns = [
     path('purchases/', views.purchase_list, name='purchase_list'),
     path('purchases/new/', views.purchase_entry, name='purchase_entry'),
     path('purchases/create/', views.create_purchase_view, name='create_purchase'),
+    path('plan/', views.production_plan, name='plan'),
     path('stock/', views.stock_view, name='stock'),
     path('stock/adjust/', views.stock_adjustment_view, name='stock_adjustment'),
     path('overheads/', views.overhead_entry, name='overhead_entry'),

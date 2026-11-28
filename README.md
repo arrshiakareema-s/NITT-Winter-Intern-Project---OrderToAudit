@@ -5,7 +5,8 @@ monthly reports, with every transaction entered once. Built for the NIT
 Tiruchirappalli internship task.
 
 ## Quick start
-LIVE LINK: https://orderaudit.onrender.com/
+LIVE LINK: https://orderaudit.onrender.com/  
+DEMO VIDEO: _add the unlisted YouTube/Drive link here_ (script: `docs/DEMO_SCRIPT.md`)
 
 ```bash
 docker compose up          # one command: builds, migrates, seeds, serves
@@ -82,16 +83,35 @@ packet instead of ₹31.14 — see the benchmark table).
 - [x] Clone BOM action for a 500 g pack sharing the Murukku recipe (master
       data only + scale factor)
 
-### Stretch
-- [x] Offline order capture: service worker + IndexedDB outbox, sync on
-      `online` event and retry
-- [ ] Batch & expiry with FEFO dispatch (Batch table exists; nullable field
-      from day one)
-- [ ] Reorder levels and low-stock alerts (reorder level shown; alerts in
-      dashboard)
-- [ ] Production planning from pending orders
-- [ ] Tamil UI strings
-- [ ] Tally-compatible export
+### Stretch (all eight built)
+- [x] **Offline order capture**: service worker + IndexedDB outbox, sync on
+      `online` event and retry, idempotent by `client_uuid`
+- [x] **Batch & expiry, FEFO dispatch**: each run creates an FG batch
+      (expiry = run date + shelf life); dispatch picks first-expiry-first-out,
+      never ships expired stock, shows the batches picked on the invoice;
+      batch & expiry report and near-expiry alerts
+- [x] **Reorder levels & low-stock alerts**: dashboard alerts and a Reorder
+      report with the production plan's material need and a suggested purchase
+- [x] **Production planning from pending orders**: *Plan* screen — "to fulfil
+      open orders, make 1 batch" (benchmark: 32 short → 1 batch), material
+      check, one click to create the planned run
+- [x] **Salesman visit log with GPS check-in**: learns the shop location on the
+      first good fix, flags check-ins > 300 m away, day route on a map,
+      "check in & take order"
+- [x] **Tally-compatible export**: Tally Prime/ERP 9 XML — ledger masters,
+      Sales, Credit Note, Receipt (bill-wise) and Purchase vouchers
+- [x] **e-Invoice / e-Way Bill (mocked government API)**: INV-01 v1.1 JSON,
+      mock IRP computing the real IRN formula, IRN on the PDF, e-way bill JSON
+- [x] **Tamil interface for floor staff**: one-tap English/தமிழ் switch;
+      production screens and navigation translated
+
+### Reports & audit extras
+- [x] **Month-end audit pack**: one XLSX with a cover sheet (period, stock
+      identity check) and every report as a sheet — one click from the hub
+- [x] Every report filters by month or date range and exports XLSX/CSV/PDF
+      (GST summary included, one sheet per GSTR-1/3B section)
+- [x] CI on GitHub Actions against PostgreSQL 16: migrations check, the full
+      test suite and the benchmark run
 
 ## Benchmark results (actual)
 
@@ -120,6 +140,8 @@ asserts every row.
 | Run total cost | 4,055 + 1,200 labour + 600 gas/power = 5,855.00 | 5,855.00 |
 | Cost per packet | 5,855 ÷ 188 = 31.14 (31.1436) | 31.1436 → 31.14 |
 | Margin per packet | 50 − 31.14 = 18.86 (≈37.7%) | 18.86 |
+| FEFO picks for Retailer A (stretch) | opening 50 first, then run batch 100 | OPENING 50, PRN/2026-27/0001 100 |
+| Plan for Distributor B (stretch) | 32 short → 1 batch (200 packets) | 32 → 1 batch |
 
 ### Differences explained
 - **FIFO vs WAC:** FIFO would value 40 kg flour at ₹42 (₹1,680) → run cost
@@ -140,8 +162,13 @@ asserts every row.
   held as customer credit and can be applied to open invoices.
 - Share links are signed and expire after 7 days; no email backend is
   configured (the mailto link opens the customer's mail client).
-- FEFO/batch picking, production planning, Tamil UI, Tally export: stretch
-  items not built.
+- e-Invoice/e-Way Bill talk to a mock IRP (no government credentials); the
+  JSON follows the NIC schemas and the IRN formula is the portal's.
+- Tamil covers the production-floor screens and navigation; office screens
+  (invoices, reports) stay in English. Item names are master data.
+- Opening FG stock has no batch details (none given); it is picked first and
+  never expires.
+- Batches carry quantity only; valuation stays weighted average.
 - Dummy GSTINs, HSN 21069099, 5% GST are for this exercise only.
 
 ## Fix log (review handover)
@@ -166,6 +193,13 @@ asserts every row.
 | F16 | Per-product tax preview, dashboard counts, audit before-values, parse_decimal |
 | F17 | In-app masters screens (customer, supplier, product, BOM lines, prices) |
 | F18 | HTTP-level end-to-end test suite |
+| S1 | Batch & expiry with FEFO dispatch, batch-level overdraw check, returns into source batches |
+| S2 | Production planning from open orders + material requirement |
+| S3 | Tally XML, e-Invoice (mock IRP) and e-Way Bill JSON |
+| S4 | Audit pack workbook, GST summary exports, batch and reorder reports, month filter, all-items stock ledger |
+| S5 | Dashboard cost/margin per product and planning / low-stock / expiry alerts |
+| S6 | Tamil floor UI (stdlib .mo compiler), visit log with GPS check-in |
+| S7 | CI on PostgreSQL; DESIGN.pdf renders the ER diagram and formatting properly |
 
 ## Development
 
@@ -174,7 +208,7 @@ python -m venv .venv && source .venv/bin/activate   # or .venv\Scripts\activate
 pip install -e .
 python manage.py migrate
 python manage.py seed_benchmark
-pytest            # full suite incl. no-float rule and benchmark acceptance
+pytest            # 227 tests incl. no-float rule and benchmark acceptance
 python manage.py runserver
 ```
 
@@ -183,7 +217,8 @@ the compose stack.
 
 ## Documentation
 
-- `docs/DESIGN.md` — ER diagram, ledger computation, BOM/variance, units,
-  valuation/overhead rule, GST rounding, audit approach
+- `docs/DESIGN.md` / `docs/DESIGN.pdf` — ER diagram, ledger computation,
+  BOM/variance, batches/FEFO and planning, units, valuation/overhead rule,
+  GST rounding, audit approach
 - `docs/ASSUMPTIONS.md` — every decision where the brief was silent
 - `docs/DEMO_SCRIPT.md` — 8-minute walkthrough in benchmark order

@@ -79,4 +79,5 @@ class TestStockSummaryReport:
         flour = Item.objects.get(code='RM-FLOUR')
         headers, rows = stock_ledger_report(flour.id)
         # An opening-balance row precedes the movements
-        assert any('Opening' in str(row[1]) for row in rows)
+        type_idx = headers.index('Type')
+        assert any('Opening' in str(row[type_idx]) for row in rows)

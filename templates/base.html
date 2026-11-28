@@ -1,6 +1,7 @@
-{% load static %}
+{% load static i18n %}
 <!DOCTYPE html>
-<html lang="en">
+{% get_current_language as LANGUAGE_CODE %}
+<html lang="{{ LANGUAGE_CODE }}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -16,27 +17,40 @@
   <a class="brand" href="{% url 'dashboard:home' %}">OrderAudit</a>
   <div class="nav-links">
     {% if is_salesman %}
-      <a href="{% url 'sales:new_order' %}">New Order</a>
-      <a href="{% url 'sales:my_orders' %}">My Orders</a>
+      <a href="{% url 'sales:new_order' %}">{% translate "New Order" %}</a>
+      <a href="{% url 'sales:my_orders' %}">{% translate "My Orders" %}</a>
+      <a href="{% url 'field:visit_log' %}">{% translate "Visits" %}</a>
     {% endif %}
     {% if is_admin %}
-      <a href="{% url 'sales:order_inbox' %}">Inbox</a>
-      <a href="{% url 'sales:invoice_list' %}">Invoices</a>
-      <a href="{% url 'sales:customer_ledger' %}">Ledger</a>
+      <a href="{% url 'sales:order_inbox' %}">{% translate "Inbox" %}</a>
+      <a href="{% url 'sales:invoice_list' %}">{% translate "Invoices" %}</a>
+      <a href="{% url 'sales:customer_ledger' %}">{% translate "Ledger" %}</a>
     {% endif %}
     {% if is_production %}
-      <a href="{% url 'production:run_list' %}">Runs</a>
-      <a href="{% url 'production:purchase_list' %}">Purchases</a>
-      <a href="{% url 'production:stock' %}">Stock</a>
+      <a href="{% url 'production:run_list' %}">{% translate "Runs" %}</a>
+      <a href="{% url 'production:purchase_list' %}">{% translate "Purchases" %}</a>
+      <a href="{% url 'production:stock' %}">{% translate "Stock" %}</a>
+    {% endif %}
+    {% if is_production or is_admin %}
+      <a href="{% url 'production:plan' %}">{% translate "Plan" %}</a>
     {% endif %}
     {% if is_reports %}
-      <a href="{% url 'reports:hub' %}">Reports</a>
+      <a href="{% url 'reports:hub' %}">{% translate "Reports" %}</a>
     {% endif %}
     <span class="spacer"></span>
+    <form method="post" action="{% url 'set_language' %}" class="inline-form lang-switch">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ request.get_full_path }}">
+      {% if LANGUAGE_CODE == 'ta' %}
+        <button type="submit" name="language" value="en" class="btn-link" title="Switch to English">English</button>
+      {% else %}
+        <button type="submit" name="language" value="ta" class="btn-link" title="தமிழுக்கு மாற்று">தமிழ்</button>
+      {% endif %}
+    </form>
     <span class="user-tag">{{ user.username }}</span>
     <form method="post" action="{% url 'logout' %}" class="inline-form" onsubmit="if (window.orderAuditOutbox) { window.orderAuditOutbox.clearAll(); }">
       {% csrf_token %}
-      <button type="submit" class="btn-link">Logout</button>
+      <button type="submit" class="btn-link">{% translate "Logout" %}</button>
     </form>
   </div>
 </nav>

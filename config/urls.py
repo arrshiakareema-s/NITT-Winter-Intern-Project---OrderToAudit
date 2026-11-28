@@ -11,6 +11,7 @@ from django.contrib.auth import views as auth_views
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+    path('i18n/', include('django.conf.urls.i18n')),
     path('accounts/login/', auth_views.LoginView.as_view(template_name='registration/login.html'), name='login'),
     path('accounts/logout/', auth_views.LogoutView.as_view(), name='logout'),
     path('', RedirectView.as_view(pattern_name='dashboard:home', permanent=False)),
@@ -22,6 +23,8 @@ urlpatterns = [
     path('reports/', include('apps.reports.urls', namespace='reports')),
     path('dashboard/', include('apps.dashboard.urls', namespace='dashboard')),
     path('pwa/', include('apps.pwa.urls', namespace='pwa')),
+    path('field/', include('apps.field.urls', namespace='field')),
+    path('integrations/', include('apps.integrations.urls', namespace='integrations')),
 ]
 
 if settings.DEBUG:

@@ -1,0 +1,84 @@
+{% extends 'base.html' %}
+{% block title %}Visits — OrderAudit{% endblock %}
+{% block content %}
+<h1>Visit Log</h1>
+
+{% if not see_all %}
+<div class="card">
+  <h2>Check in at a shop</h2>
+  <form method="post" action="{% url 'field:check_in' %}" id="checkin-form">
+    {% csrf_token %}
+    <label for="customer_id">Customer</label>
+    <select name="customer_id" id="customer_id" required>
+      {% for c in customers %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+    </select>
+    <label for="purpose">Purpose</label>
+    <select name="purpose" id="purpose">
+      {% for value, label in purposes %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+    </select>
+    <label for="notes">Notes (optional)</label>
+    <input type="text" name="notes" id="notes" maxlength="200">
+    <input type="hidden" name="latitude" id="latitude">
+    <input type="hidden" name="longitude" id="longitude">
+    <input type="hidden" name="accuracy" id="accuracy">
+    <p class="small muted" id="gps-status">Getting your location…</p>
+    <div class="actions">
+      <button type="submit" class="btn" name="then" value="log">Check in</button>
+      <button type="submit" class="btn btn-success" name="then" value="order">Check in &amp; take order</button>
+    </div>
+  </form>
+</div>
+<script>
+(function () {
+  var status = document.getElementById('gps-status');
+  if (!navigator.geolocation) { status.textContent = 'GPS not available — check-in will be saved without location.'; return; }
+  navigator.geolocation.getCurrentPosition(function (pos) {
+    document.getElementById('latitude').value = pos.coords.latitude.toFixed(6);
+    document.getElementById('longitude').value = pos.coords.longitude.toFixed(6);
+    document.getElementById('accuracy').value = Math.round(pos.coords.accuracy);
+    status.textContent = 'Location ready (±' + Math.round(pos.coords.accuracy) + ' m).';
+  }, function () {
+    status.textContent = 'Location not shared — check-in will be saved without GPS.';
+  }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+})();
+</script>
+{% endif %}
+
+<div class="filter-bar">
+  <form method="get" class="flex">
+    <label>Date <input type="date" name="date" value="{{ day|date:'Y-m-d' }}" style="width:auto"></label>
+    {% if see_all %}
+    <select name="salesman" style="width:auto">
+      <option value="">All salesmen</option>
+      {% for s in salesmen %}<option value="{{ s.id }}" {% if salesman_id == s.id|stringformat:'s' %}selected{% endif %}>{{ s.username }}</option>{% endfor %}
+    </select>
+    {% endif %}
+    <button type="submit" class="btn btn-sm">Show</button>
+  </form>
+  {% if route_url %}<a href="{{ route_url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline">Route on map</a>{% endif %}
+</div>
+
+<div class="card">
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Time</th>{% if see_all %}<th>Salesman</th>{% endif %}<th>Customer</th><th>Purpose</th><th>GPS</th><th class="num">From shop</th><th>Notes</th></tr></thead>
+      <tbody>
+      {% for v in visits %}
+        <tr>
+          <td>{{ v.checked_in_at|time:"H:i" }}</td>
+          {% if see_all %}<td>{{ v.salesman.username }}</td>{% endif %}
+          <td>{{ v.customer.name }}</td>
+          <td>{{ v.get_purpose_display }}</td>
+          <td>{% if v.has_gps %}<a href="https://www.google.com/maps?q={{ v.latitude }},{{ v.longitude }}" target="_blank" rel="noopener">{{ v.latitude }}, {{ v.longitude }}</a>{% if v.accuracy_m %} <span class="small muted">±{{ v.accuracy_m }} m</span>{% endif %}{% else %}<span class="badge badge-ON_HOLD">No GPS</span>{% endif %}</td>
+          <td class="num">{% if v.distance_m is not None %}{{ v.distance_m }} m{% if v.off_site %} <span class="badge badge-flagged">OFF-SITE</span>{% endif %}{% else %}—{% endif %}</td>
+          <td>{{ v.notes }}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="7" class="muted">No visits on {{ day }}.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="small muted">The first check-in with a GPS fix better than ±100 m sets the shop's location; later check-ins more than {{ off_site_m }} m away are flagged.</p>
+</div>
+{% endblock %}

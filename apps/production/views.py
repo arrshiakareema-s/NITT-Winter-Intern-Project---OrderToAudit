@@ -33,7 +33,10 @@ def run_list(request):
 def run_detail(request, pk):
     run = get_object_or_404(ProductionRun, pk=pk)
     lines = run.lines.select_related('item').all()
-    return render(request, 'production/run_detail.html', {'run': run, 'lines': lines})
+    from apps.inventory.models import Batch
+    fg_batch = Batch.objects.filter(item=run.product.item, batch_no=run.code).first()
+    return render(request, 'production/run_detail.html',
+                  {'run': run, 'lines': lines, 'fg_batch': fg_batch})
 
 
 @role_required(Role.PRODUCTION, Role.OWNER)
@@ -322,3 +325,13 @@ def create_monthly_overhead_view(request):
         messages.error(request, str(e))
     
     return redirect('production:overhead_entry')
+
+@role_required(Role.PRODUCTION, Role.ADMIN, Role.OWNER)
+def production_plan(request):
+    """What to make to fulfil open orders, and the material it needs."""
+    from apps.production.planning import get_production_plan, get_material_requirements
+    plan = get_production_plan()
+    return render(request, 'production/plan.html', {
+        'plan': plan,
+        'materials': get_material_requirements(plan),
+    })

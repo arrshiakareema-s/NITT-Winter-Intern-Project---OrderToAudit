@@ -26,6 +26,8 @@ from apps.sales.models import Order, OrderLine, Invoice, CreditNote, Payment
 from apps.sales import services as sales_services
 from apps.sales.tax import compute_order_tax_preview
 from apps.inventory.selectors import get_stock_balance, get_available_to_promise
+from apps.integrations.einvoice import eway_bill_required
+from apps.integrations.models import EInvoice
 
 
 # ---------- Salesman mobile screens ----------
@@ -45,6 +47,7 @@ def new_order(request):
     return render(request, 'sales/new_order.html', {
         'customers': customers,
         'products': products,
+        'preselect_customer': request.GET.get('customer', ''),  # from a visit check-in
     })
 
 
@@ -284,7 +287,19 @@ def invoice_detail(request, pk):
         'share_url': share_url,
         'whatsapp_url': whatsapp_url,
         'mailto_url': mailto_url,
+        'einvoice': EInvoice.objects.filter(invoice=invoice).first(),
+        'eway_bill_required': eway_bill_required(invoice),
+        'batch_picks': _dispatch_batch_picks(invoice),
     })
+
+
+def _dispatch_batch_picks(invoice):
+    """Which FG batches each dispatch drew from (FEFO), for traceability."""
+    from apps.inventory.models import StockMovement
+    ids = [str(d.id) for d in invoice.dispatches.all()]
+    return StockMovement.objects.filter(
+        source_type=StockMovement.SourceType.DISPATCH, source_id__in=ids,
+    ).select_related('item', 'batch').order_by('id')
 
 
 def invoice_public_pdf(request, token):

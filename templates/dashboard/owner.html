@@ -8,6 +8,7 @@
   <div class="stat"><div class="label">Pending Approval</div><div class="value">{{ submitted_orders }}</div></div>
   <div class="stat"><div class="label">Pending Dispatch</div><div class="value">{{ pending_dispatch }}</div></div>
   <div class="stat"><div class="label">Outstanding (₹)</div><div class="value">{{ total_outstanding }}</div></div>
+  <div class="stat"><div class="label">Sales this month (₹)</div><div class="value">{{ month_sales }}</div></div>
 </div>
 
 <div class="grid grid-2" style="margin-top:16px">
@@ -30,7 +31,19 @@
   </div>
 
   <div class="card">
-    <h2>Variance Alerts</h2>
+    <h2>Alerts</h2>
+    {% for p in plan_alerts %}
+      <p><span class="badge badge-ON_HOLD">PLAN</span> Make <strong>{{ p.batches }} batch{{ p.batches|pluralize:"es" }}</strong> of {{ p.product.item.name }}
+        — open orders {{ p.demand }}, stock {{ p.on_hand }}, short {{ p.shortfall }}. <a href="{% url 'production:plan' %}">Plan</a></p>
+    {% endfor %}
+    {% for s in low_stock_items %}
+      <p><span class="badge badge-flagged">LOW</span> {{ s.item.code }} — {{ s.balance }} {{ s.item.stock_uom.code }} (reorder at {{ s.item.reorder_level }})</p>
+    {% endfor %}
+    {% for e in expiry_alerts %}
+      <p><span class="badge badge-flagged">{{ e.status }}</span> {{ e.item.code }} batch {{ e.batch.batch_no }} — {{ e.qty }} packets, expires {{ e.batch.expiry_date }}</p>
+    {% endfor %}
+    {% if not plan_alerts and not low_stock_items and not expiry_alerts %}<p class="muted">No stock, expiry or planning alerts.</p>{% endif %}
+    <h3>Variance</h3>
     {% for run in flagged_runs %}
       <p>
         <a href="{% url 'production:run_detail' run.id %}">{{ run.code }}</a>
@@ -45,12 +58,26 @@
 
 <div class="grid grid-2" style="margin-top:16px">
   <div class="card">
-    <h2>Cost per Packet & Margin</h2>
-    {% for p in fg_products %}
-      <p><strong>{{ p.item.name }}</strong> — price ₹{{ p.default_price }}</p>
-    {% empty %}
-      <p class="muted">No finished products.</p>
-    {% endfor %}
+    <h2>Cost per Packet &amp; Margin</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Product</th><th>Last run</th><th class="num">Cost/packet</th><th class="num">Price</th><th class="num">Margin</th></tr></thead>
+        <tbody>
+        {% for pc in product_costs %}
+          <tr>
+            <td>{{ pc.product.item.name }}</td>
+            <td>{% if pc.run %}<a href="{% url 'production:run_detail' pc.run.id %}">{{ pc.run.code }}</a>{% else %}—{% endif %}</td>
+            <td class="num">{% if pc.cost %}₹{{ pc.cost.cost_per_packet|floatformat:2 }}{% else %}—{% endif %}</td>
+            <td class="num">₹{{ pc.product.default_price }}</td>
+            <td class="num">{% if pc.cost %}₹{{ pc.cost.margin }} ({{ pc.cost.margin_pct }}%){% else %}—{% endif %}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="5" class="muted">No finished products.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="small muted">Weighted-average material cost + run labour/gas/power + monthly pool share, ÷ good packets.</p>
     <a href="{% url 'costing:run_costs' %}" class="btn btn-sm btn-outline">Cost Report</a>
   </div>
 

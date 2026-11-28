@@ -1,0 +1,253 @@
+# Tamil strings for the production-floor screens and navigation.
+# Item and product names are master data and stay as entered.
+# Compile with: python scripts/compile_messages.py
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: ta\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+# Navigation
+msgid "New Order"
+msgstr "புதிய ஆர்டர்"
+
+msgid "My Orders"
+msgstr "என் ஆர்டர்கள்"
+
+msgid "Visits"
+msgstr "வருகைகள்"
+
+msgid "Inbox"
+msgstr "வந்த ஆர்டர்கள்"
+
+msgid "Invoices"
+msgstr "விலைப்பட்டியல்கள்"
+
+msgid "Ledger"
+msgstr "கணக்கேடு"
+
+msgid "Runs"
+msgstr "உற்பத்தி"
+
+msgid "Purchases"
+msgstr "கொள்முதல்"
+
+msgid "Stock"
+msgstr "இருப்பு"
+
+msgid "Plan"
+msgstr "திட்டம்"
+
+msgid "Reports"
+msgstr "அறிக்கைகள்"
+
+msgid "Logout"
+msgstr "வெளியேறு"
+
+# Run list
+msgid "Production Runs"
+msgstr "உற்பத்தி ஓட்டங்கள்"
+
+msgid "+ New Run"
+msgstr "+ புதிய உற்பத்தி"
+
+msgid "Code"
+msgstr "குறியீடு"
+
+msgid "Date"
+msgstr "தேதி"
+
+msgid "Product"
+msgstr "பொருள்"
+
+msgid "Batches"
+msgstr "தொகுதிகள்"
+
+msgid "Expected"
+msgstr "எதிர்பார்ப்பு"
+
+msgid "Good"
+msgstr "நல்லவை"
+
+msgid "Rejected"
+msgstr "நிராகரிப்பு"
+
+msgid "Status"
+msgstr "நிலை"
+
+msgid "Flags"
+msgstr "எச்சரிக்கைகள்"
+
+msgid "No runs yet."
+msgstr "இன்னும் உற்பத்தி ஓட்டம் இல்லை."
+
+msgid "FLAGGED"
+msgstr "எச்சரிக்கை"
+
+# New run
+msgid "New Production Run"
+msgstr "புதிய உற்பத்தி ஓட்டம்"
+
+msgid "Select product…"
+msgstr "பொருளைத் தேர்ந்தெடுக்கவும்…"
+
+msgid "BOM"
+msgstr "செய்முறை (BOM)"
+
+msgid "Latest active BOM"
+msgstr "நடப்பு செய்முறை (BOM)"
+
+msgid "Expected figures are computed from the BOM (planned quantities and expected output scale with batches)."
+msgstr "எதிர்பார்க்கும் அளவுகள் செய்முறையிலிருந்து (BOM) கணக்கிடப்படுகின்றன; தொகுதிகளின் எண்ணிக்கைக்கு ஏற்ப மாறும்."
+
+msgid "Create Run"
+msgstr "உற்பத்தியை உருவாக்கு"
+
+# Issue / complete
+msgid "Issue Materials"
+msgstr "மூலப்பொருள் வழங்கல்"
+
+msgid "Enter actual quantities consumed. Only the delta vs already-posted quantities is posted to the ledger."
+msgstr "பயன்படுத்திய உண்மையான அளவை உள்ளிடவும். ஏற்கனவே பதிவான அளவை விடக் கூடுதல்/குறைவு மட்டுமே பதிவேட்டில் சேர்க்கப்படும்."
+
+msgid "Planned:"
+msgstr "திட்டமிட்டது:"
+
+msgid "Posted:"
+msgstr "பதிவானது:"
+
+msgid "Actual qty"
+msgstr "உண்மை அளவு"
+
+msgid "Post Issues"
+msgstr "வழங்கலைப் பதிவு செய்"
+
+msgid "Complete Run"
+msgstr "உற்பத்தியை முடி"
+
+msgid "Output"
+msgstr "உற்பத்தி அளவு"
+
+msgid "Good packets"
+msgstr "நல்ல பாக்கெட்டுகள்"
+
+msgid "Rejected packets"
+msgstr "நிராகரித்த பாக்கெட்டுகள்"
+
+msgid "Actual consumption & wastage"
+msgstr "உண்மை பயன்பாடு & வீணானது"
+
+msgid "Actual"
+msgstr "உண்மை"
+
+msgid "Wastage"
+msgstr "வீணானது"
+
+msgid "Overheads (optional)"
+msgstr "மேல்செலவுகள் (விருப்பம்)"
+
+msgid "Labour (₹)"
+msgstr "கூலி (₹)"
+
+msgid "Power (₹)"
+msgstr "மின்சாரம் (₹)"
+
+msgid "Gas (₹)"
+msgstr "எரிவாயு (₹)"
+
+msgid "Other (₹)"
+msgstr "மற்றவை (₹)"
+
+msgid "Complete Run & Post Output"
+msgstr "முடித்து உற்பத்தியைப் பதிவு செய்"
+
+# Run detail
+msgid "Details"
+msgstr "விவரங்கள்"
+
+msgid "Product:"
+msgstr "பொருள்:"
+
+msgid "Batches:"
+msgstr "தொகுதிகள்:"
+
+msgid "Status:"
+msgstr "நிலை:"
+
+msgid "Expected output:"
+msgstr "எதிர்பார்க்கும் உற்பத்தி:"
+
+msgid "Good output:"
+msgstr "நல்ல உற்பத்தி:"
+
+msgid "Rejected:"
+msgstr "நிராகரிப்பு:"
+
+msgid "Yield variance:"
+msgstr "விளைச்சல் வேறுபாடு:"
+
+msgid "FG batch:"
+msgstr "தயாரிப்பு தொகுதி எண்:"
+
+msgid "packets"
+msgstr "பாக்கெட்டுகள்"
+
+msgid "Costs"
+msgstr "செலவுகள்"
+
+msgid "Material cost:"
+msgstr "மூலப்பொருள் செலவு:"
+
+msgid "Direct overheads:"
+msgstr "நேரடி மேல்செலவு:"
+
+msgid "Pool share:"
+msgstr "மாதாந்திர மேல்செலவு பங்கு:"
+
+msgid "Total cost:"
+msgstr "மொத்த செலவு:"
+
+msgid "Cost per packet:"
+msgstr "ஒரு பாக்கெட் செலவு:"
+
+msgid "Selling price:"
+msgstr "விற்பனை விலை:"
+
+msgid "Margin:"
+msgstr "லாபம்:"
+
+msgid "Material Lines (planned vs actual)"
+msgstr "மூலப்பொருட்கள் (திட்டம் vs உண்மை)"
+
+msgid "Item"
+msgstr "பொருள்"
+
+msgid "Planned"
+msgstr "திட்டமிட்டது"
+
+msgid "Posted"
+msgstr "பதிவானது"
+
+msgid "Variance"
+msgstr "வேறுபாடு"
+
+msgid "Run"
+msgstr "உற்பத்தி ஓட்டம்"
+
+msgid "mfg"
+msgstr "தயாரிப்பு"
+
+msgid "expiry"
+msgstr "காலாவதி"
+
+msgid "Flag"
+msgstr "எச்சரிக்கை"
+
+msgid "Overheads"
+msgstr "மேல்செலவுகள்"
+
+msgid "Start Run"
+msgstr "உற்பத்தியைத் தொடங்கு"
+
+msgid "Edit Run"
+msgstr "உற்பத்தியைத் திருத்து"

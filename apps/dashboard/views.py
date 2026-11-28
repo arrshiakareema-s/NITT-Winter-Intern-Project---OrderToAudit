@@ -9,7 +9,8 @@ from django.shortcuts import render, redirect
 from django.utils import timezone
 
 from apps.core.permissions import Role, user_has_role, role_required
-from apps.inventory.selectors import get_stock_summary, get_available_to_promise
+from apps.inventory.selectors import get_stock_summary, get_batch_stock_report
+from apps.production.planning import get_production_plan
 from apps.masters.models import Item, Product
 from apps.sales.models import Order, Invoice, Payment
 from apps.production.models import ProductionRun
@@ -40,13 +41,18 @@ def owner_dashboard(request):
     today = timezone.now().date()
     month_start = today.replace(day=1)
     
+    stock = get_stock_summary()
     context = {
         'today_orders': Order.objects.filter(date=today).count(),
         'submitted_orders': Order.objects.filter(status=Order.Status.SUBMITTED).count(),
         'pending_dispatch': get_pending_dispatch_count(),
         'fg_products': Product.objects.filter(is_active=True),
-        'stock': get_stock_summary(),
-        'low_stock_items': [s for s in get_stock_summary() if s['is_low']],
+        'product_costs': get_product_costs(),
+        'stock': stock,
+        'low_stock_items': [s for s in stock if s['is_low']],
+        'expiry_alerts': [r for r in get_batch_stock_report()
+                          if r['status'] in ('NEAR EXPIRY', 'EXPIRED')],
+        'plan_alerts': [r for r in get_production_plan() if r['batches'] > 0],
         'flagged_runs': ProductionRun.objects.filter(
             status=ProductionRun.Status.COMPLETED,
             lines__flagged=True,
@@ -86,3 +92,15 @@ def get_month_sales(month_start):
         status=Invoice.Status.POSTED,
     ).aggregate(total=Sum('total'))
     return result['total'] or Decimal('0')
+
+def get_product_costs():
+    """Latest completed run per product: actual cost per packet and margin."""
+    from apps.costing.services import get_run_cost_breakdown
+    rows = []
+    for product in Product.objects.filter(is_active=True).select_related('item'):
+        run = ProductionRun.objects.filter(
+            product=product, status=ProductionRun.Status.COMPLETED,
+        ).order_by('-date', '-id').first()
+        breakdown = get_run_cost_breakdown(run) if run else None
+        rows.append({'product': product, 'run': run, 'cost': breakdown})
+    return rows

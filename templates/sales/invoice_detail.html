@@ -80,6 +80,46 @@
   {% for dispatch in invoice.dispatches.all %}
     <p>{{ dispatch.number }} — {{ dispatch.date }} — Vehicle: {{ dispatch.vehicle_no|default:'—' }}</p>
   {% endfor %}
+  {% if batch_picks %}
+  <h3>Batches picked (first-expiry-first-out)</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Item</th><th>Batch</th><th>Mfg</th><th>Expiry</th><th class="num">Qty</th></tr></thead>
+      <tbody>
+      {% for mv in batch_picks %}
+        <tr>
+          <td>{{ mv.item.code }}</td>
+          <td>{{ mv.batch.batch_no|default:'Opening stock (no batch)' }}</td>
+          <td>{{ mv.batch.mfg_date|default:'—' }}</td>
+          <td>{{ mv.batch.expiry_date|default:'—' }}</td>
+          <td class="num">{% widthratio mv.qty 1 -1 %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
 </div>
 {% endif %}
+
+<div class="card">
+  <h2>e-Invoice &amp; e-Way Bill</h2>
+  <p class="small muted">Optional at this factory's turnover; built ready to switch on. The IRP is mocked:
+    the IRN is computed exactly as the portal does (SHA-256 of GSTIN + FY + doc type + doc no).</p>
+  {% if einvoice %}
+    <p><strong>IRN:</strong> <code style="word-break:break-all">{{ einvoice.irn }}</code></p>
+    <p><strong>Ack No:</strong> {{ einvoice.ack_no }} &nbsp; <strong>Ack Date:</strong> {{ einvoice.ack_date|date:"d-m-Y H:i" }}
+       &nbsp; <span class="badge badge-{% if einvoice.status == 'ACT' %}POSTED{% else %}CANCELLED{% endif %}">{{ einvoice.get_status_display }}</span></p>
+  {% elif invoice.status == 'POSTED' and is_admin %}
+    <form method="post" action="{% url 'integrations:register_einvoice' invoice.id %}" class="inline-form">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-sm">Generate IRN (mock IRP)</button>
+    </form>
+  {% endif %}
+  <div class="actions" style="margin-top:8px">
+    <a href="{% url 'integrations:einvoice_json' invoice.id %}" class="btn btn-sm btn-outline">e-Invoice JSON (INV-01)</a>
+    <a href="{% url 'integrations:eway_bill_json' invoice.id %}" class="btn btn-sm btn-outline">e-Way Bill JSON</a>
+  </div>
+  <p class="small">{% if eway_bill_required %}<span class="badge badge-flagged">e-Way Bill required</span> consignment above ₹50,000.{% else %}e-Way Bill not required (consignment ≤ ₹50,000).{% endif %}</p>
+</div>
 {% endblock %}

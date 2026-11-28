@@ -147,6 +147,9 @@ class Customer(models.Model):
     assigned_salesman = models.ForeignKey(User, on_delete=models.SET_NULL, 
                                            null=True, blank=True, related_name='customers')
     credit_days = models.PositiveIntegerField(default=30)
+    # Shop location, learnt from the first accurate GPS check-in (visit log)
+    latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
