@@ -1,6 +1,6 @@
 # Design Note
 
-Two pages: ER diagram, stock ledger, BOM/variance, units, valuation, GST rounding, audit.
+Two pages: ER diagram, stock ledger, BOM/variance, batches/FEFO and planning, units, valuation, GST rounding, audit.
 
 ## 1. ER diagram (core entities)
 
@@ -36,9 +36,14 @@ erDiagram
     ProductionRun ||--o{ ProductionRunLine : ""
     ProductionRunLine }o--|| Item : ""
     ProductionRun ||--o{ RunOverhead : ""
-    DocSequence ||--o{ DocSequence : "kind + FY"
+    Invoice ||--o| EInvoice : "IRN"
+    Customer ||--o{ Visit : "GPS check-in"
+    User ||--o{ Visit : "salesman"
     AuditLog }o--|| User : ""
 ```
+
+`DocSequence` (kind + financial year, row-locked) numbers every document;
+`Setting` holds seller GSTIN/state and the variance tolerance.
 
 ## 2. How stock is computed from the ledger
 
@@ -73,16 +78,24 @@ WAC(item)     = value / balance            (rounded to 4 dp, rate precision)
   spice first, pouches/cartons at completion). Editing a posted run posts only
   deltas vs `posted_qty`; it stays COMPLETED.
 
-## 4. Unit conversion
+## 4. Unit conversion, batches (FEFO) and planning
 
-- Every item has a `stock_uom`; stored quantities are always in that unit
-  (flour kg, oil L, pouches pieces, FG packets).
-- Units carry `dimension` (mass/volume/count) and `to_base` (kg→1000 g,
-  L→1000 ml). Conversion = `qty × from.to_base ÷ to.to_base`, same dimension
-  only.
-- Cartons: `Product.packs_per_carton` (20). Order lines may be entered in
-  packets or cartons; converted to packets on save. 188 packets = 9.4 cartons
-  → 9 cartons consumed, 8 loose packets tracked as packets.
+- Every item has a `stock_uom`; stored quantities are always in that unit.
+  Units carry `dimension` (mass/volume/count) and `to_base` (kg→1000 g,
+  L→1000 ml); conversion = `qty × from.to_base ÷ to.to_base`, same dimension
+  only. Order lines in cartons convert via `packs_per_carton` (20); 188
+  packets = 9.4 cartons → 9 cartons consumed, FG tracked in packets.
+- **Batches.** A completed run of a batch-tracked product creates `Batch`
+  (no = run code, expiry = run date + shelf life) and its output movement
+  carries it. Dispatch splits the issue first-expiry-first-out: unbatched
+  opening stock first, then batches by expiry; expired batches are never
+  picked and are excluded from available-to-promise. Batches track quantity
+  only — valuation stays WAC, the split values add up exactly to qty × WAC.
+  Credit-note returns go back into the batches they came from.
+- **Planning.** Open demand (submitted/on-hold orders + approved, undispatched
+  quantities) − sellable FG − planned/in-progress output, rounded up to whole
+  BOM batches; the batches' material need is checked against stock and feeds
+  the reorder report. Benchmark: 120 − 88 = 32 short → 1 batch.
 
 ## 5. Valuation and overhead rule
 
@@ -129,3 +142,6 @@ report on their own date (Less/Net rows). Prices resolve server-side: active
   404 bad signature, 410 expired, no login.
 - RBAC enforced in one `permissions.py` decorator + queryset scoping, never
   by hiding menus. One test per role asserts 403/200.
+- Exports never feed back: Tally XML (vouchers net to zero), e-invoice
+  INV-01 JSON with a mock IRP (IRN = SHA-256 of GSTIN + FY + type + number,
+  cancelled with the invoice) and e-way bill JSON.
