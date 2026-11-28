@@ -1,0 +1,70 @@
+{% extends 'base.html' %}
+{% block title %}Production Plan — OrderAudit{% endblock %}
+{% block content %}
+<h1>Production Plan</h1>
+<p class="small muted">Open demand = orders submitted or on hold + approved/invoiced quantities not yet dispatched.
+Shortfall = demand − sellable stock − output of planned/in-progress runs, rounded up to whole BOM batches.</p>
+
+<div class="card">
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Product</th><th class="num">Open demand</th><th class="num">Sellable stock</th>
+        <th class="num">In pipeline</th><th class="num">Shortfall</th><th class="num">Batches to make</th>
+        <th class="num">Planned output</th><th class="num">Surplus after</th><th></th></tr></thead>
+      <tbody>
+      {% for row in plan %}
+        <tr {% if row.batches > 0 %}style="background:#fffbeb"{% endif %}>
+          <td>{{ row.product.item.name }}</td>
+          <td class="num">{{ row.demand }}</td>
+          <td class="num">{{ row.on_hand }}</td>
+          <td class="num">{{ row.pipeline }}</td>
+          <td class="num"><strong>{{ row.shortfall }}</strong></td>
+          <td class="num"><strong>{{ row.batches }}</strong></td>
+          <td class="num">{{ row.planned_output }}</td>
+          <td class="num">{{ row.surplus_after }}</td>
+          <td>
+            {% if row.batches > 0 and user_role != 'Admin' %}
+            <form method="post" action="{% url 'production:create_run' %}" class="inline-form">
+              {% csrf_token %}
+              <input type="hidden" name="product_id" value="{{ row.product.id }}">
+              <input type="hidden" name="bom_id" value="{{ row.bom.id }}">
+              <input type="hidden" name="batches" value="{{ row.batches }}">
+              <button type="submit" class="btn btn-sm">Plan {{ row.batches }} batch{{ row.batches|pluralize:"es" }}</button>
+            </form>
+            {% elif row.batches == 0 %}<span class="badge badge-APPROVED">Covered</span>{% endif %}
+          </td>
+        </tr>
+        {% if row.batches > 0 %}
+        <tr><td colspan="9" class="small">To fulfil open orders, make <strong>{{ row.batches }} batch{{ row.batches|pluralize:"es" }}</strong> of {{ row.product.item.name }} ({{ row.planned_output }} packets).</td></tr>
+        {% endif %}
+      {% empty %}
+        <tr><td colspan="9" class="muted">No products with an active BOM.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Material requirement for the plan</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Item</th><th>UOM</th><th class="num">Required</th><th class="num">On hand</th><th class="num">Shortage</th></tr></thead>
+      <tbody>
+      {% for m in materials %}
+        <tr {% if m.shortage > 0 %}style="background:#fef2f2"{% endif %}>
+          <td>{{ m.item.code }} — {{ m.item.name }}</td>
+          <td>{{ m.item.stock_uom.code }}</td>
+          <td class="num">{{ m.required }}</td>
+          <td class="num">{{ m.on_hand }}</td>
+          <td class="num">{% if m.shortage > 0 %}<span class="badge badge-flagged">{{ m.shortage }}</span>{% else %}—{% endif %}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="5" class="muted">Nothing to make — no material needed.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <a href="{% url 'production:purchase_entry' %}" class="btn btn-sm btn-outline">Record a purchase</a>
+</div>
+{% endblock %}

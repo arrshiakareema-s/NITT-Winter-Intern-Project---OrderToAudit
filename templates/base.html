@@ -29,6 +29,9 @@
       <a href="{% url 'production:purchase_list' %}">Purchases</a>
       <a href="{% url 'production:stock' %}">Stock</a>
     {% endif %}
+    {% if is_production or is_admin %}
+      <a href="{% url 'production:plan' %}">Plan</a>
+    {% endif %}
     {% if is_reports %}
       <a href="{% url 'reports:hub' %}">Reports</a>
     {% endif %}

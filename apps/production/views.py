@@ -325,3 +325,13 @@ def create_monthly_overhead_view(request):
         messages.error(request, str(e))
     
     return redirect('production:overhead_entry')
+
+@role_required(Role.PRODUCTION, Role.ADMIN, Role.OWNER)
+def production_plan(request):
+    """What to make to fulfil open orders, and the material it needs."""
+    from apps.production.planning import get_production_plan, get_material_requirements
+    plan = get_production_plan()
+    return render(request, 'production/plan.html', {
+        'plan': plan,
+        'materials': get_material_requirements(plan),
+    })
