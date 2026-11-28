@@ -36,6 +36,7 @@
       <h2>TAX INVOICE</h2>
       <p><strong>{{ invoice.number }}</strong></p>
       <p>Date: {{ invoice.date|date:'d-m-Y' }}</p>
+      {% if einvoice %}<p style="font-size:8px;word-break:break-all">IRN: {{ einvoice.irn }}<br>Ack No: {{ einvoice.ack_no }} &nbsp; Ack Dt: {{ einvoice.ack_date|date:'d-m-Y H:i' }}</p>{% endif %}
     </div>
   </div>
 

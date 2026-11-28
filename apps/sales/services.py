@@ -418,6 +418,10 @@ def cancel_invoice_with_credit_note(invoice: Invoice, user, reason: str,
     invoice.status = Invoice.Status.CANCELLED
     invoice.save(update_fields=['status'])
     
+    # A registered e-invoice (IRN) is cancelled along with the invoice
+    from apps.integrations.einvoice import cancel_irn
+    cancel_irn(invoice, user, reason)
+    
     # Release the stock reservation: a cancelled invoice's order no longer
     # counts in available-to-promise.
     old_order_status = invoice.order.status

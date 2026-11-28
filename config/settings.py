@@ -50,6 +50,7 @@ INSTALLED_APPS = [
     'apps.reports',
     'apps.dashboard',
     'apps.pwa',
+    'apps.integrations',
 ]
 
 MIDDLEWARE = [

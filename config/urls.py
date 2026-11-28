@@ -22,6 +22,7 @@ urlpatterns = [
     path('reports/', include('apps.reports.urls', namespace='reports')),
     path('dashboard/', include('apps.dashboard.urls', namespace='dashboard')),
     path('pwa/', include('apps.pwa.urls', namespace='pwa')),
+    path('integrations/', include('apps.integrations.urls', namespace='integrations')),
 ]
 
 if settings.DEBUG:
